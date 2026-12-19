@@ -40,6 +40,9 @@ local floor = math.floor
 local LooprixUI = {}
 LooprixUI.__index = LooprixUI
 
+local SNOWFLAKE_ASSET_ID = 304777685
+local SANTA_HAT_ASSET_ID = 1098277
+
 local DEFAULT_THEME = {
 	Background = Color3.fromRGB(13, 15, 18),
 	Surface = Color3.fromRGB(19, 22, 27),
@@ -58,29 +61,29 @@ local DEFAULT_THEME = {
 }
 
 local CHRISTMAS_THEME = {
-	Background = Color3.fromRGB(12, 18, 17),
-	Surface = Color3.fromRGB(18, 27, 25),
-	SurfaceHover = Color3.fromRGB(26, 39, 36),
-	Border = Color3.fromRGB(48, 76, 67),
-	BorderBright = Color3.fromRGB(98, 148, 128),
-	Accent = Color3.fromRGB(214, 78, 88),
-	AccentDark = Color3.fromRGB(118, 42, 49),
-	Text = Color3.fromRGB(242, 246, 244),
-	TextDim = Color3.fromRGB(154, 176, 168),
+	Background = Color3.fromRGB(22, 14, 18),
+	Surface = Color3.fromRGB(34, 20, 25),
+	SurfaceHover = Color3.fromRGB(48, 28, 34),
+	Border = Color3.fromRGB(148, 62, 72),
+	BorderBright = Color3.fromRGB(242, 214, 218),
+	Accent = Color3.fromRGB(228, 56, 70),
+	AccentDark = Color3.fromRGB(122, 28, 38),
+	Text = Color3.fromRGB(252, 248, 250),
+	TextDim = Color3.fromRGB(214, 196, 202),
 	Success = Color3.fromRGB(84, 196, 126),
 	Danger = Color3.fromRGB(234, 86, 96),
-	Warning = Color3.fromRGB(234, 190, 96),
+	Warning = Color3.fromRGB(244, 212, 134),
 	Discord = Color3.fromRGB(88, 101, 242),
-	Track = Color3.fromRGB(28, 42, 39),
+	Track = Color3.fromRGB(54, 34, 40),
 }
 
 local DEFAULT_PRESETS = {
+	{ name = "Candy", r = 228, g = 56, b = 70 },
+	{ name = "Snow", r = 244, g = 246, b = 250 },
 	{ name = "Gold", r = 224, g = 178, b = 86 },
-	{ name = "Holly", r = 214, g = 78, b = 88 },
 	{ name = "Pine", r = 74, g = 178, b = 128 },
 	{ name = "Frost", r = 114, g = 196, b = 236 },
 	{ name = "Silver", r = 196, g = 202, b = 212 },
-	{ name = "Amber", r = 238, g = 148, b = 52 },
 	{ name = "Violet", r = 166, g = 108, b = 242 },
 }
 
@@ -199,6 +202,17 @@ local function findPresetName(presets, r, g, b)
 	return "Custom"
 end
 
+local function makeRedWhiteGradient(obj, rotation)
+	return newInstance("UIGradient", {
+		Rotation = rotation or 0,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(228, 52, 68)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(252, 246, 248)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(214, 46, 62)),
+		}),
+	}, obj)
+end
+
 function LooprixUI.new(options)
 	options = options or {}
 
@@ -284,6 +298,7 @@ function LooprixUI.new(options)
 		ThemeBindings = {},
 		ThemeRefreshers = {},
 		IndicatorFeatures = {},
+		Snowflakes = {},
 		OnDestroy = options.OnDestroy,
 		ToastGui = nil,
 		ToastHolder = nil,
@@ -343,11 +358,95 @@ function LooprixUI.new(options)
 		Size = winSize,
 		BackgroundColor3 = Theme.Background,
 		BorderSizePixel = 0,
+		ClipsDescendants = false,
 	}, gui)
 	makeCorner(UI.window, 10)
 	themeBind(makeStroke(UI.window, Theme.Border), "Color", "Border")
 	themeBind(UI.window, "BackgroundColor3", "Background")
 	UI.uiScale = newInstance("UIScale", {}, UI.window)
+
+	UI.snowLayer = newInstance("Frame", {
+		Name = "SnowLayer",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		Visible = christmasDefault,
+		ZIndex = 20,
+	}, UI.window)
+	makeCorner(UI.snowLayer, 10)
+
+	local snowTex = formatAssetThumb(options.SnowflakeId or SNOWFLAKE_ASSET_ID)
+	local rng = Random.new(os.clock() * 1e6 % 2^31)
+	for i = 1, 18 do
+		local sz = rng:NextInteger(8, 16)
+		local flake = newInstance("ImageLabel", {
+			BackgroundTransparency = 1,
+			Image = snowTex,
+			ImageColor3 = Color3.fromRGB(252, 248, 250),
+			ImageTransparency = rng:NextNumber(0.25, 0.65),
+			Size = UDim2.fromOffset(sz, sz),
+			Position = UDim2.fromOffset(rng:NextInteger(8, winSize.X.Offset - 24), rng:NextInteger(-winSize.Y.Offset, 0)),
+			Rotation = rng:NextInteger(0, 360),
+			ZIndex = 21,
+		}, UI.snowLayer)
+		table.insert(self.Snowflakes, {
+			obj = flake,
+			speedY = rng:NextNumber(18, 42),
+			driftX = rng:NextNumber(-10, 10),
+			spin = rng:NextNumber(-45, 45),
+			phase = rng:NextNumber(0, 6.28),
+		})
+	end
+
+	UI.santaHat = newInstance("Frame", {
+		Name = "SantaHat",
+		Position = UDim2.fromOffset(-16, -24),
+		Size = UDim2.fromOffset(66, 36),
+		BackgroundTransparency = 1,
+		Rotation = -14,
+		Visible = christmasDefault,
+		ZIndex = 25,
+	}, UI.window)
+
+	local hatIcon = newInstance("ImageLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ScaleType = Enum.ScaleType.Fit,
+		Image = formatAssetThumb(options.SantaHatId or SANTA_HAT_ASSET_ID),
+		ZIndex = 26,
+	}, UI.santaHat)
+
+	local hatBody = newInstance("Frame", {
+		Position = UDim2.fromOffset(8, 8),
+		Size = UDim2.fromOffset(42, 18),
+		BackgroundColor3 = Color3.fromRGB(228, 52, 68),
+		BorderSizePixel = 0,
+		ZIndex = 25,
+	}, UI.santaHat)
+	makeCorner(hatBody, 9)
+	newInstance("UIGradient", {
+		Color = ColorSequence.new(Color3.fromRGB(242, 74, 88), Color3.fromRGB(168, 26, 40)),
+	}, hatBody)
+
+	local hatTrim = newInstance("Frame", {
+		Position = UDim2.fromOffset(4, 21),
+		Size = UDim2.fromOffset(52, 10),
+		BackgroundColor3 = Color3.fromRGB(252, 248, 250),
+		BorderSizePixel = 0,
+		ZIndex = 26,
+	}, UI.santaHat)
+	makeCorner(hatTrim, 5)
+	makeStroke(hatTrim, Color3.fromRGB(210, 196, 202), 1)
+
+	local hatPom = newInstance("Frame", {
+		Position = UDim2.fromOffset(46, 2),
+		Size = UDim2.fromOffset(14, 14),
+		BackgroundColor3 = Color3.fromRGB(255, 252, 254),
+		BorderSizePixel = 0,
+		ZIndex = 27,
+	}, UI.santaHat)
+	makeCorner(hatPom, 7)
+	makeStroke(hatPom, Color3.fromRGB(210, 196, 202), 1)
 
 	UI.titleBar = newInstance("Frame", {
 		Name = "TitleBar",
@@ -382,6 +481,8 @@ function LooprixUI.new(options)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	}, UI.titleBar)
 	themeBind(UI.headerTitle, "TextColor3", "Text")
+	UI.headerGradient = makeRedWhiteGradient(UI.headerTitle, 0)
+	UI.headerGradient.Enabled = christmasDefault
 
 	UI.headerSub = newInstance("TextLabel", {
 		Position = UDim2.fromOffset(66, 33),
@@ -417,6 +518,10 @@ function LooprixUI.new(options)
 		UI.christmasBadge.Text = active and "XMAS" or "STD"
 		UI.christmasBadge.TextColor3 = active and self.Theme.Accent or self.Theme.TextDim
 		xmasStroke.Color = active and self.Theme.Accent or self.Theme.Border
+		UI.snowLayer.Visible = active and not self.State.minimized
+		UI.santaHat.Visible = active and not self.State.minimized
+		UI.headerGradient.Enabled = active
+		hatIcon.Visible = active
 	end
 	table.insert(self.ThemeRefreshers, refreshHeaderBadge)
 
@@ -459,17 +564,14 @@ function LooprixUI.new(options)
 	UI.divider = newInstance("Frame", {
 		Position = UDim2.fromOffset(0, 60),
 		Size = UDim2.new(1, 0, 0, 2),
-		BackgroundColor3 = Theme.Accent,
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 	}, UI.window)
-	themeBind(UI.divider, "BackgroundColor3", "Accent")
-	newInstance("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.35),
-			NumberSequenceKeypoint.new(0.5, 0),
-			NumberSequenceKeypoint.new(1, 0.35),
-		}),
-	}, UI.divider)
+	UI.dividerGradient = makeRedWhiteGradient(UI.divider, 0)
+	UI.dividerGradient.Enabled = christmasDefault
+	if not christmasDefault then
+		UI.divider.BackgroundColor3 = Theme.Accent
+	end
 
 	UI.tabsBar = newInstance("ScrollingFrame", {
 		Position = UDim2.fromOffset(12, 69),
@@ -855,6 +957,7 @@ function LooprixUI.new(options)
 	end)
 
 	local lastWmText = ""
+	local snowTime = 0
 	connect(RunService.Heartbeat, function(dt)
 		if not self.Alive then
 			return
@@ -862,6 +965,29 @@ function LooprixUI.new(options)
 		local state = self.State
 		if dt and dt > 0 then
 			state.fpsSmooth = state.fpsSmooth + (math.min(1 / dt, 1000) - state.fpsSmooth) * 0.08
+		end
+		if self.UiState.ChristmasTheme and not state.minimized and UI.window.Visible then
+			local step = math.min(dt or 0.016, 0.05)
+			snowTime = snowTime + step
+			local w = math.max(UI.snowLayer.AbsoluteSize.X, 1)
+			local h = math.max(UI.snowLayer.AbsoluteSize.Y, 1)
+			for i = 1, #self.Snowflakes do
+				local fl = self.Snowflakes[i]
+				local pos = fl.obj.Position
+				local ny = pos.Y.Offset + fl.speedY * step
+				local nx = pos.X.Offset + (fl.driftX + math.sin(snowTime * 1.4 + fl.phase) * 8) * step
+				if ny > h + 16 then
+					ny = -16
+					nx = (i * 37) % math.max(w - 16, 1)
+				end
+				if nx < -16 then
+					nx = w + 8
+				elseif nx > w + 16 then
+					nx = -8
+				end
+				fl.obj.Position = UDim2.fromOffset(nx, ny)
+				fl.obj.Rotation = (fl.obj.Rotation + fl.spin * step) % 360
+			end
 		end
 		if state.minimized then
 			local okA, active = pcall(self.ActiveIndicator)
@@ -943,6 +1069,11 @@ function LooprixUI:ApplyTheme()
 		if not ok then
 			table.remove(bindings, i)
 		end
+	end
+	if self.UI.dividerGradient then
+		local isXmas = self.UiState.ChristmasTheme
+		self.UI.dividerGradient.Enabled = isXmas
+		self.UI.divider.BackgroundColor3 = isXmas and Color3.new(1, 1, 1) or self.Theme.Accent
 	end
 	local refreshers = self.ThemeRefreshers
 	for i = #refreshers, 1, -1 do
@@ -1182,6 +1313,8 @@ function LooprixUI:SetMinimized(value)
 	UI.tabsBar.Visible = not value
 	UI.contentArea.Visible = not value
 	UI.statusBar.Visible = not value
+	UI.snowLayer.Visible = self.UiState.ChristmasTheme and not value
+	UI.santaHat.Visible = self.UiState.ChristmasTheme and not value
 	UI.pill.Visible = value
 	UI.window.Size = value and UDim2.fromOffset(186, 38) or self._windowSize
 	local okA, active = pcall(self.ActiveIndicator)
@@ -2413,14 +2546,14 @@ function LooprixUI:CreateKeySystem(config, onSuccess)
 		pcall(keyEnv.LooprixKeyClose)
 	end
 
-	local BACKGROUND = Color3.fromRGB(16, 21, 20)
-	local SURFACE = Color3.fromRGB(24, 32, 30)
-	local SURFACE_HOVER = Color3.fromRGB(33, 44, 41)
-	local BORDER = Color3.fromRGB(52, 76, 68)
-	local TEXT = Color3.fromRGB(242, 246, 244)
-	local MUTED = Color3.fromRGB(146, 166, 158)
-	local ACCENT = Color3.fromRGB(214, 78, 88)
-	local ACCENT_HOVER = Color3.fromRGB(228, 102, 112)
+	local BACKGROUND = Color3.fromRGB(22, 14, 18)
+	local SURFACE = Color3.fromRGB(34, 20, 25)
+	local SURFACE_HOVER = Color3.fromRGB(48, 28, 34)
+	local BORDER = Color3.fromRGB(148, 62, 72)
+	local TEXT = Color3.fromRGB(252, 248, 250)
+	local MUTED = Color3.fromRGB(204, 184, 190)
+	local ACCENT = Color3.fromRGB(228, 56, 70)
+	local ACCENT_HOVER = Color3.fromRGB(242, 78, 92)
 	local ERROR = Color3.fromRGB(240, 96, 100)
 	local SUCCESS = Color3.fromRGB(78, 196, 128)
 	local FONT = "rbxasset://fonts/families/GothamSSm.json"
@@ -2570,16 +2703,10 @@ function LooprixUI:CreateKeySystem(config, onSuccess)
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 90),
 		Size = UDim2.new(1, -44, 0, 2),
-		BackgroundColor3 = ACCENT,
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 	}, panel)
-	create("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.5, 0),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-	}, divider)
+	makeRedWhiteGradient(divider, 0)
 
 	text(panel, {
 		Position = UDim2.fromOffset(22, 106),
@@ -2855,6 +2982,7 @@ function LooprixUI:Destroy()
 		end)
 		self.ToastGui, self.ToastHolder = nil, nil
 	end
+	tableClear(self.Snowflakes)
 	tableClear(self.ThemeBindings)
 	tableClear(self.ThemeRefreshers)
 	tableClear(self.ToggleHandles)
