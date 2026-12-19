@@ -1,0 +1,2873 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local CoreGui = game:GetService("CoreGui")
+local HttpService = game:GetService("HttpService")
+local MarketplaceService = game:GetService("MarketplaceService")
+
+local taskLib = (type(task) == "table" and task) or {
+	wait = wait,
+	spawn = spawn,
+	delay = delay,
+	defer = function(f, ...)
+		local a = table.pack(...)
+		spawn(function()
+			f(table.unpack(a, 1, a.n))
+		end)
+	end,
+}
+
+local tableClear = table.clear or function(t)
+	for k in pairs(t) do
+		t[k] = nil
+	end
+end
+
+local clamp = math.clamp or function(v, lo, hi)
+	if v < lo then
+		return lo
+	elseif v > hi then
+		return hi
+	end
+	return v
+end
+
+local typeOf = typeof or type
+local floor = math.floor
+
+local LooprixUI = {}
+LooprixUI.__index = LooprixUI
+
+local DEFAULT_THEME = {
+	Background = Color3.fromRGB(13, 15, 18),
+	Surface = Color3.fromRGB(19, 22, 27),
+	SurfaceHover = Color3.fromRGB(28, 33, 40),
+	Border = Color3.fromRGB(54, 62, 74),
+	BorderBright = Color3.fromRGB(108, 122, 142),
+	Accent = Color3.fromRGB(224, 178, 86),
+	AccentDark = Color3.fromRGB(122, 94, 44),
+	Text = Color3.fromRGB(238, 241, 245),
+	TextDim = Color3.fromRGB(145, 154, 168),
+	Success = Color3.fromRGB(82, 198, 124),
+	Danger = Color3.fromRGB(236, 92, 96),
+	Warning = Color3.fromRGB(236, 186, 82),
+	Discord = Color3.fromRGB(88, 101, 242),
+	Track = Color3.fromRGB(32, 37, 45),
+}
+
+local CHRISTMAS_THEME = {
+	Background = Color3.fromRGB(12, 18, 17),
+	Surface = Color3.fromRGB(18, 27, 25),
+	SurfaceHover = Color3.fromRGB(26, 39, 36),
+	Border = Color3.fromRGB(48, 76, 67),
+	BorderBright = Color3.fromRGB(98, 148, 128),
+	Accent = Color3.fromRGB(214, 78, 88),
+	AccentDark = Color3.fromRGB(118, 42, 49),
+	Text = Color3.fromRGB(242, 246, 244),
+	TextDim = Color3.fromRGB(154, 176, 168),
+	Success = Color3.fromRGB(84, 196, 126),
+	Danger = Color3.fromRGB(234, 86, 96),
+	Warning = Color3.fromRGB(234, 190, 96),
+	Discord = Color3.fromRGB(88, 101, 242),
+	Track = Color3.fromRGB(28, 42, 39),
+}
+
+local DEFAULT_PRESETS = {
+	{ name = "Gold", r = 224, g = 178, b = 86 },
+	{ name = "Holly", r = 214, g = 78, b = 88 },
+	{ name = "Pine", r = 74, g = 178, b = 128 },
+	{ name = "Frost", r = 114, g = 196, b = 236 },
+	{ name = "Silver", r = 196, g = 202, b = 212 },
+	{ name = "Amber", r = 238, g = 148, b = 52 },
+	{ name = "Violet", r = 166, g = 108, b = 242 },
+}
+
+local TWEEN_TOGGLE = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local TWEEN_PRESS = TweenInfo.new(0.07)
+local TWEEN_RELEASE = TweenInfo.new(0.14)
+local TWEEN_KEY_POP = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local TWEEN_KEY_HOVER = TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
+local function newInstance(class, props, parent)
+	local inst = Instance.new(class)
+	if props then
+		for k, v in pairs(props) do
+			if k ~= "Parent" then
+				inst[k] = v
+			end
+		end
+	end
+	if parent then
+		inst.Parent = parent
+	end
+	return inst
+end
+
+local function makeStroke(obj, color, thickness)
+	return newInstance("UIStroke", {
+		Color = color,
+		Thickness = thickness or 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, obj)
+end
+
+local function makeCorner(obj, radius)
+	return newInstance("UICorner", {
+		CornerRadius = UDim.new(0, radius or 6),
+	}, obj)
+end
+
+local function copyToClipboard(text)
+	local fn = (type(setclipboard) == "function" and setclipboard)
+		or (type(toclipboard) == "function" and toclipboard)
+		or (syn and type(syn.write_clipboard) == "function" and syn.write_clipboard)
+		or nil
+	if fn then
+		local ok = pcall(fn, text)
+		if ok then
+			return true
+		end
+	end
+	return false
+end
+
+local function mountGui(sg, playerGui)
+	local mounted = false
+	if type(gethui) == "function" then
+		mounted = pcall(function()
+			sg.Parent = gethui()
+		end) and sg.Parent ~= nil
+	end
+	if not mounted then
+		mounted = pcall(function()
+			sg.Parent = CoreGui
+		end) and sg.Parent ~= nil
+	end
+	if not mounted then
+		sg.Parent = playerGui
+	end
+end
+
+local function normalizeAssetId(id)
+	if type(id) == "number" then
+		return id > 0 and floor(id) or nil
+	end
+	if type(id) == "string" then
+		local s = string.match(id, "rbxassetid://(%d+)") or string.match(id, "id=(%d+)") or string.match(id, "^%s*(%d+)%s*$")
+		local n = tonumber(s)
+		return (n and n > 0) and floor(n) or nil
+	end
+	return nil
+end
+
+local function formatGameIcon(uid)
+	local n = normalizeAssetId(uid) or 0
+	return "rbxthumb://type=GameIcon&id=" .. tostring(n) .. "&w=420&h=420"
+end
+
+local function formatAssetThumb(id)
+	local n = normalizeAssetId(id) or 0
+	return "rbxthumb://type=Asset&id=" .. tostring(n) .. "&w=150&h=150"
+end
+
+local function resolvePlaceId(optPlaceId)
+	local p = normalizeAssetId(optPlaceId)
+	if p then
+		return p
+	end
+	local gp = normalizeAssetId(game.PlaceId)
+	return gp or 0
+end
+
+local function resolveUniverseId(optUniverseId)
+	local u = normalizeAssetId(optUniverseId)
+	if u then
+		return u
+	end
+	local gu = normalizeAssetId(game.GameId)
+	return gu or 0
+end
+
+local function findPresetName(presets, r, g, b)
+	for _, p in ipairs(presets) do
+		if p.r == r and p.g == g and p.b == b then
+			return p.name
+		end
+	end
+	return "Custom"
+end
+
+function LooprixUI.new(options)
+	options = options or {}
+
+	local localPlayer = Players.LocalPlayer
+	if not localPlayer then
+		Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+		localPlayer = Players.LocalPlayer
+	end
+	local playerGui = localPlayer:WaitForChild("PlayerGui")
+
+	local christmasDefault = options.ChristmasTheme ~= false
+	local basePalette = christmasDefault and CHRISTMAS_THEME or DEFAULT_THEME
+
+	local Theme = {}
+	for k, v in pairs(basePalette) do
+		Theme[k] = (options.Theme and options.Theme[k]) or v
+	end
+
+	local placeId = resolvePlaceId(options.GamePlaceId)
+	local universeId = resolveUniverseId(options.GameUniverseId)
+
+	local self = setmetatable({
+		Alive = true,
+		Title = options.Title or "LOOPRIX",
+		Subtitle = options.Subtitle or "ui library",
+		GameName = options.GameName or "Game",
+		GamePlaceId = placeId,
+		GameUniverseId = universeId,
+		MenuKey = options.MenuKey or Enum.KeyCode.RightShift,
+		ConfigFolder = options.ConfigFolder or "looprix",
+		WatermarkText = options.WatermarkText or string.lower(options.Title or "looprix"),
+		WatermarkExtra = options.WatermarkExtra or function()
+			return ""
+		end,
+		StatusText = options.StatusText,
+		ActiveIndicator = options.ActiveIndicator or function()
+			return false
+		end,
+		NotificationsEnabled = options.Notifications ~= false,
+		Theme = Theme,
+		ThemePresets = options.ThemePresets or DEFAULT_PRESETS,
+		AccentRGB = {
+			r = clamp(floor(Theme.Accent.R * 255 + 0.5), 0, 255),
+			g = clamp(floor(Theme.Accent.G * 255 + 0.5), 0, 255),
+			b = clamp(floor(Theme.Accent.B * 255 + 0.5), 0, 255),
+		},
+		UiState = {
+			ChristmasTheme = christmasDefault,
+			Watermark = options.Watermark ~= false,
+			KeybindIndicator = options.KeybindIndicator == true,
+			WatermarkX = clamp(tonumber(options.WatermarkX) or 1, 0, 95),
+			WatermarkY = clamp(tonumber(options.WatermarkY) or 1, 0, 95),
+		},
+		State = {
+			minimized = false,
+			dragging = false,
+			dragInput = nil,
+			dragStart = nil,
+			startPosition = nil,
+			statusToken = 0,
+			copyResetToken = 0,
+			keybindListening = false,
+			menuSuppressUntil = 0,
+			fpsSmooth = 60,
+			lastWatermarkTick = 0,
+			lastViewportX = -1,
+			lastViewportY = -1,
+			lastActiveDot = nil,
+			pingItem = nil,
+			activeTab = nil,
+			order = 0,
+			toastCount = 0,
+		},
+		Settings = options.Settings or {},
+		UI = {
+			tabs = {},
+			indicatorRows = {},
+		},
+		Connections = {},
+		ToggleHandles = {},
+		SliderHandles = {},
+		DropdownHandles = {},
+		ThemeBindings = {},
+		ThemeRefreshers = {},
+		IndicatorFeatures = {},
+		OnDestroy = options.OnDestroy,
+		ToastGui = nil,
+		ToastHolder = nil,
+	}, LooprixUI)
+
+	local function connect(signal, callback)
+		local c = signal:Connect(callback)
+		table.insert(self.Connections, c)
+		return c
+	end
+	self._connect = connect
+
+	local function nextOrder()
+		local n = self.State.order + 1
+		self.State.order = n
+		return n
+	end
+	self._nextOrder = nextOrder
+
+	local function themeBind(obj, prop, role)
+		table.insert(self.ThemeBindings, { obj = obj, prop = prop, role = role })
+		obj[prop] = self.Theme[role]
+		return obj
+	end
+	self._themeBind = themeBind
+
+	local customIcon = options.Icon
+	local function getInitialIcon()
+		if type(customIcon) == "string" and customIcon ~= "" then
+			return customIcon
+		end
+		local n = normalizeAssetId(customIcon)
+		if n then
+			return formatAssetThumb(n)
+		end
+		return formatGameIcon(self.GameUniverseId)
+	end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = options.GuiName or "Looprix"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = options.DisplayOrder or 999
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	mountGui(gui, playerGui)
+	self.Gui = gui
+	self.PlayerGui = playerGui
+
+	local UI = self.UI
+	local winSize = options.Size or UDim2.fromOffset(700, 500)
+	self._windowSize = winSize
+
+	UI.window = newInstance("Frame", {
+		Name = "Window",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = winSize,
+		BackgroundColor3 = Theme.Background,
+		BorderSizePixel = 0,
+	}, gui)
+	makeCorner(UI.window, 10)
+	themeBind(makeStroke(UI.window, Theme.Border), "Color", "Border")
+	themeBind(UI.window, "BackgroundColor3", "Background")
+	UI.uiScale = newInstance("UIScale", {}, UI.window)
+
+	UI.titleBar = newInstance("Frame", {
+		Name = "TitleBar",
+		Size = UDim2.new(1, 0, 0, 60),
+		BackgroundTransparency = 1,
+		Active = true,
+	}, UI.window)
+
+	local initIcon = getInitialIcon()
+	UI.gameIconBig = newInstance("ImageLabel", {
+		Name = "GameIcon",
+		Position = UDim2.fromOffset(12, 8),
+		Size = UDim2.fromOffset(44, 44),
+		BackgroundColor3 = Theme.Surface,
+		BorderSizePixel = 0,
+		ScaleType = Enum.ScaleType.Fit,
+		Image = initIcon,
+	}, UI.titleBar)
+	makeCorner(UI.gameIconBig, 8)
+	themeBind(makeStroke(UI.gameIconBig, Theme.Accent), "Color", "Accent")
+	themeBind(UI.gameIconBig, "BackgroundColor3", "Surface")
+
+	UI.headerTitle = newInstance("TextLabel", {
+		Position = UDim2.fromOffset(66, 9),
+		Size = UDim2.new(1, -210, 0, 22),
+		BackgroundTransparency = 1,
+		Text = self.Title,
+		Font = Enum.Font.Code,
+		TextSize = 20,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, UI.titleBar)
+	themeBind(UI.headerTitle, "TextColor3", "Text")
+
+	UI.headerSub = newInstance("TextLabel", {
+		Position = UDim2.fromOffset(66, 33),
+		Size = UDim2.new(1, -210, 0, 16),
+		BackgroundTransparency = 1,
+		Text = self.Subtitle,
+		Font = Enum.Font.Code,
+		TextSize = 12,
+		TextColor3 = Theme.TextDim,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, UI.titleBar)
+	themeBind(UI.headerSub, "TextColor3", "TextDim")
+
+	UI.christmasBadge = newInstance("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -78, 0.5, 0),
+		Size = UDim2.fromOffset(62, 26),
+		BackgroundColor3 = Theme.Surface,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = self.UiState.ChristmasTheme and "XMAS" or "STD",
+		Font = Enum.Font.Code,
+		TextSize = 12,
+		TextColor3 = self.UiState.ChristmasTheme and Theme.Accent or Theme.TextDim,
+	}, UI.titleBar)
+	makeCorner(UI.christmasBadge, 6)
+	local xmasStroke = makeStroke(UI.christmasBadge, self.UiState.ChristmasTheme and Theme.Accent or Theme.Border)
+	themeBind(UI.christmasBadge, "BackgroundColor3", "Surface")
+
+	local function refreshHeaderBadge()
+		local active = self.UiState.ChristmasTheme
+		UI.christmasBadge.Text = active and "XMAS" or "STD"
+		UI.christmasBadge.TextColor3 = active and self.Theme.Accent or self.Theme.TextDim
+		xmasStroke.Color = active and self.Theme.Accent or self.Theme.Border
+	end
+	table.insert(self.ThemeRefreshers, refreshHeaderBadge)
+
+	connect(UI.christmasBadge.Activated, function()
+		self:SetChristmasTheme(not self.UiState.ChristmasTheme)
+	end)
+
+	local function headerButton(text, xOffset)
+		local b = newInstance("TextButton", {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, xOffset, 0.5, 0),
+			Size = UDim2.fromOffset(28, 28),
+			BackgroundColor3 = Theme.Surface,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = text,
+			Font = Enum.Font.Code,
+			TextSize = 14,
+			TextColor3 = Theme.TextDim,
+		}, UI.titleBar)
+		makeCorner(b, 6)
+		local s = makeStroke(b, Theme.Border)
+		themeBind(b, "BackgroundColor3", "Surface")
+		connect(b.MouseEnter, function()
+			b.TextColor3 = self.Theme.Accent
+			b.BackgroundColor3 = self.Theme.SurfaceHover
+			s.Color = self.Theme.Accent
+		end)
+		connect(b.MouseLeave, function()
+			b.TextColor3 = self.Theme.TextDim
+			b.BackgroundColor3 = self.Theme.Surface
+			s.Color = self.Theme.Border
+		end)
+		return b
+	end
+
+	UI.closeButton = headerButton("x", -10)
+	UI.minimizeButton = headerButton("-", -44)
+
+	UI.divider = newInstance("Frame", {
+		Position = UDim2.fromOffset(0, 60),
+		Size = UDim2.new(1, 0, 0, 2),
+		BackgroundColor3 = Theme.Accent,
+		BorderSizePixel = 0,
+	}, UI.window)
+	themeBind(UI.divider, "BackgroundColor3", "Accent")
+	newInstance("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.35),
+			NumberSequenceKeypoint.new(0.5, 0),
+			NumberSequenceKeypoint.new(1, 0.35),
+		}),
+	}, UI.divider)
+
+	UI.tabsBar = newInstance("ScrollingFrame", {
+		Position = UDim2.fromOffset(12, 69),
+		Size = UDim2.new(1, -24, 0, 30),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 0,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.X,
+		ScrollingDirection = Enum.ScrollingDirection.X,
+	}, UI.window)
+	newInstance("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 8),
+	}, UI.tabsBar)
+
+	UI.contentArea = newInstance("ScrollingFrame", {
+		Position = UDim2.fromOffset(10, 106),
+		Size = UDim2.new(1, -20, 1, -146),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 4,
+		ScrollBarImageColor3 = Theme.Accent,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+	}, UI.window)
+	themeBind(UI.contentArea, "ScrollBarImageColor3", "Accent")
+
+	UI.statusBar = newInstance("Frame", {
+		Position = UDim2.new(0, 0, 1, -38),
+		Size = UDim2.new(1, 0, 0, 38),
+		BackgroundColor3 = Theme.Surface,
+		BorderSizePixel = 0,
+	}, UI.window)
+	themeBind(UI.statusBar, "BackgroundColor3", "Surface")
+	local statusTop = newInstance("Frame", {
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = Theme.Border,
+		BorderSizePixel = 0,
+	}, UI.statusBar)
+	themeBind(statusTop, "BackgroundColor3", "Border")
+
+	UI.statusLabel = newInstance("TextLabel", {
+		Position = UDim2.fromOffset(12, 0),
+		Size = UDim2.new(1, -196, 1, 0),
+		BackgroundTransparency = 1,
+		Text = "",
+		Font = Enum.Font.Code,
+		TextSize = 12,
+		TextColor3 = Theme.TextDim,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, UI.statusBar)
+	themeBind(UI.statusLabel, "TextColor3", "TextDim")
+
+	UI.gameCard = newInstance("Frame", {
+		Name = "GameCard",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(0, 28),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Theme.Background,
+		BorderSizePixel = 0,
+	}, UI.statusBar)
+	makeCorner(UI.gameCard, 6)
+	themeBind(makeStroke(UI.gameCard, Theme.Border), "Color", "Border")
+	themeBind(UI.gameCard, "BackgroundColor3", "Background")
+	newInstance("UIPadding", {
+		PaddingLeft = UDim.new(0, 5),
+		PaddingRight = UDim.new(0, 10),
+		PaddingTop = UDim.new(0, 2),
+		PaddingBottom = UDim.new(0, 2),
+	}, UI.gameCard)
+	newInstance("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 6),
+	}, UI.gameCard)
+
+	UI.gameIcon = newInstance("ImageLabel", {
+		Size = UDim2.fromOffset(22, 22),
+		BackgroundColor3 = Theme.Track,
+		BorderSizePixel = 0,
+		ScaleType = Enum.ScaleType.Fit,
+		Image = initIcon,
+		LayoutOrder = 1,
+	}, UI.gameCard)
+	makeCorner(UI.gameIcon, 5)
+	themeBind(makeStroke(UI.gameIcon, Theme.Border), "Color", "Border")
+
+	UI.gameName = newInstance("TextLabel", {
+		Size = UDim2.fromOffset(0, 22),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		Text = self.GameName,
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 2,
+	}, UI.gameCard)
+	themeBind(UI.gameName, "TextColor3", "Text")
+
+	if options.FetchGameInfo ~= false then
+		taskLib.spawn(function()
+			local targetPlace = self.GamePlaceId > 0 and self.GamePlaceId or normalizeAssetId(game.PlaceId)
+			local targetUniverse = self.GameUniverseId > 0 and self.GameUniverseId or normalizeAssetId(game.GameId)
+
+			local function applyInfo(info)
+				if not self.Alive or type(info) ~= "table" then
+					return false
+				end
+				local iconId = normalizeAssetId(info.IconImageAssetId)
+				if iconId and not customIcon then
+					local url = "rbxthumb://type=Asset&id=" .. tostring(iconId) .. "&w=420&h=420"
+					pcall(function()
+						UI.gameIconBig.Image = url
+						UI.gameIcon.Image = url
+					end)
+				elseif targetUniverse and not customIcon then
+					local thumb = formatGameIcon(targetUniverse)
+					pcall(function()
+						UI.gameIconBig.Image = thumb
+						UI.gameIcon.Image = thumb
+					end)
+				end
+				if type(info.Name) == "string" and info.Name ~= "" then
+					pcall(function()
+						if not options.GameName then
+							self.GameName = info.Name
+							UI.gameName.Text = info.Name
+						end
+						if not options.Subtitle then
+							UI.headerSub.Text = info.Name
+						end
+					end)
+				end
+				return true
+			end
+
+			if targetPlace and targetPlace > 0 then
+				local ok, info = pcall(function()
+					return MarketplaceService:GetProductInfo(targetPlace)
+				end)
+				if ok and applyInfo(info) then
+					return
+				end
+			end
+
+			if targetUniverse and targetUniverse > 0 then
+				local ok2, info2 = pcall(function()
+					return MarketplaceService:GetProductInfo(targetUniverse, Enum.InfoType.Product)
+				end)
+				if ok2 then
+					applyInfo(info2)
+				end
+			end
+		end)
+	end
+
+	UI.pill = newInstance("Frame", {
+		Name = "Pill",
+		Visible = false,
+		Size = UDim2.fromOffset(186, 38),
+		BackgroundColor3 = Theme.Background,
+		BorderSizePixel = 0,
+		Active = true,
+	}, UI.window)
+	makeCorner(UI.pill, 8)
+	themeBind(makeStroke(UI.pill, Theme.Border), "Color", "Border")
+	themeBind(UI.pill, "BackgroundColor3", "Background")
+
+	UI.statusDot = newInstance("Frame", {
+		Position = UDim2.fromOffset(13, 15),
+		Size = UDim2.fromOffset(8, 8),
+		BackgroundColor3 = Theme.TextDim,
+		BorderSizePixel = 0,
+	}, UI.pill)
+	makeCorner(UI.statusDot, 4)
+
+	local pillTitle = newInstance("TextLabel", {
+		Position = UDim2.fromOffset(29, 0),
+		Size = UDim2.new(1, -66, 1, 0),
+		BackgroundTransparency = 1,
+		Text = self.Title,
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, UI.pill)
+	themeBind(pillTitle, "TextColor3", "Text")
+
+	UI.pillPlus = newInstance("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -8, 0.5, 0),
+		Size = UDim2.fromOffset(24, 24),
+		BackgroundColor3 = Theme.Surface,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "+",
+		Font = Enum.Font.Code,
+		TextSize = 14,
+		TextColor3 = Theme.TextDim,
+	}, UI.pill)
+	makeCorner(UI.pillPlus, 6)
+	local pillStroke = makeStroke(UI.pillPlus, Theme.Border)
+	themeBind(UI.pillPlus, "BackgroundColor3", "Surface")
+	connect(UI.pillPlus.MouseEnter, function()
+		UI.pillPlus.TextColor3 = self.Theme.Accent
+		pillStroke.Color = self.Theme.Accent
+	end)
+	connect(UI.pillPlus.MouseLeave, function()
+		UI.pillPlus.TextColor3 = self.Theme.TextDim
+		pillStroke.Color = self.Theme.Border
+	end)
+
+	UI.watermark = newInstance("TextButton", {
+		Name = "Watermark",
+		Position = UDim2.fromScale(self.UiState.WatermarkX / 100, self.UiState.WatermarkY / 100),
+		Size = UDim2.fromOffset(0, 26),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Theme.Background,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+		Visible = self.UiState.Watermark,
+		ZIndex = 2,
+	}, gui)
+	makeCorner(UI.watermark, 6)
+	themeBind(makeStroke(UI.watermark, Theme.Border), "Color", "Border")
+	themeBind(UI.watermark, "BackgroundColor3", "Background")
+	newInstance("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, UI.watermark)
+	newInstance("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+	}, UI.watermark)
+
+	UI.watermarkBrand = newInstance("TextLabel", {
+		Size = UDim2.fromOffset(0, 26),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		Text = self.WatermarkText,
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = Theme.Accent,
+		LayoutOrder = 1,
+	}, UI.watermark)
+	themeBind(UI.watermarkBrand, "TextColor3", "Accent")
+
+	UI.watermarkInfo = newInstance("TextLabel", {
+		Size = UDim2.fromOffset(0, 26),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		Text = string.format(" | %s | 60 fps | 0 ms", string.lower(self.GameName)),
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = Theme.TextDim,
+		LayoutOrder = 2,
+	}, UI.watermark)
+	themeBind(UI.watermarkInfo, "TextColor3", "TextDim")
+	connect(UI.watermark.Activated, function()
+		UI.window.Visible = not UI.window.Visible
+	end)
+
+	UI.indicator = newInstance("Frame", {
+		Name = "KeybindIndicator",
+		Position = UDim2.new(0, 14, 1, -14),
+		AnchorPoint = Vector2.new(0, 1),
+		Size = UDim2.fromOffset(0, 0),
+		AutomaticSize = Enum.AutomaticSize.XY,
+		BackgroundColor3 = Theme.Background,
+		BorderSizePixel = 0,
+		Visible = self.UiState.KeybindIndicator,
+		ZIndex = 2,
+	}, gui)
+	makeCorner(UI.indicator, 7)
+	themeBind(makeStroke(UI.indicator, Theme.Border), "Color", "Border")
+	themeBind(UI.indicator, "BackgroundColor3", "Background")
+	newInstance("UIPadding", {
+		PaddingTop = UDim.new(0, 8),
+		PaddingBottom = UDim.new(0, 9),
+		PaddingLeft = UDim.new(0, 10),
+		PaddingRight = UDim.new(0, 12),
+	}, UI.indicator)
+	newInstance("UIListLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 4),
+	}, UI.indicator)
+	local indTitle = newInstance("TextLabel", {
+		Size = UDim2.fromOffset(0, 14),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		Text = "keybinds",
+		Font = Enum.Font.Code,
+		TextSize = 12,
+		TextColor3 = Theme.TextDim,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 0,
+	}, UI.indicator)
+	themeBind(indTitle, "TextColor3", "TextDim")
+
+	table.insert(self.ThemeRefreshers, function()
+		self:UpdateIndicator()
+	end)
+
+	self:AttachDrag(UI.titleBar)
+	self:AttachDrag(UI.pill)
+
+	connect(UserInputService.InputChanged, function(input)
+		if not self.State.dragging then
+			return
+		end
+		if input == self.State.dragInput or input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local sc = math.max(UI.uiScale.Scale, 0.01)
+			local delta = input.Position - self.State.dragStart
+			UI.window.Position = UDim2.new(
+				self.State.startPosition.X.Scale,
+				self.State.startPosition.X.Offset + delta.X / sc,
+				self.State.startPosition.Y.Scale,
+				self.State.startPosition.Y.Offset + delta.Y / sc
+			)
+		end
+	end)
+
+	connect(UserInputService.InputEnded, function(input)
+		if self.State.dragging and (input == self.State.dragInput or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+			self.State.dragging = false
+			self.State.dragInput = nil
+		end
+	end)
+
+	connect(UserInputService.InputBegan, function(input)
+		if not self.State.keybindListening then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.Keyboard then
+			return
+		end
+		self.State.keybindListening = false
+		if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Unknown then
+			if UI.keybindButton then
+				UI.keybindButton.Text = "[" .. self.MenuKey.Name:upper() .. "]"
+			end
+			return
+		end
+		self.State.menuSuppressUntil = os.clock() + 0.2
+		self:SetMenuKey(input.KeyCode)
+	end)
+
+	connect(UserInputService.InputBegan, function(input, processed)
+		if processed then
+			return
+		end
+		if self.State.keybindListening then
+			return
+		end
+		if os.clock() < self.State.menuSuppressUntil then
+			return
+		end
+		if input.KeyCode == self.MenuKey then
+			UI.window.Visible = not UI.window.Visible
+		end
+	end)
+
+	connect(UI.pillPlus.Activated, function()
+		self:SetMinimized(false)
+	end)
+	connect(UI.minimizeButton.Activated, function()
+		self:SetMinimized(not self.State.minimized)
+	end)
+	connect(UI.closeButton.Activated, function()
+		self:Destroy()
+	end)
+
+	pcall(function()
+		local stats = game:GetService("Stats")
+		self.State.pingItem = stats.Network.ServerStatsItem["Data Ping"]
+	end)
+
+	local lastWmText = ""
+	connect(RunService.Heartbeat, function(dt)
+		if not self.Alive then
+			return
+		end
+		local state = self.State
+		if dt and dt > 0 then
+			state.fpsSmooth = state.fpsSmooth + (math.min(1 / dt, 1000) - state.fpsSmooth) * 0.08
+		end
+		if state.minimized then
+			local okA, active = pcall(self.ActiveIndicator)
+			local isActive = (okA and active) and true or false
+			if isActive ~= state.lastActiveDot then
+				state.lastActiveDot = isActive
+				UI.statusDot.BackgroundColor3 = isActive and self.Theme.Accent or self.Theme.TextDim
+			end
+		end
+		local now = os.clock()
+		if now - state.lastWatermarkTick >= 0.25 then
+			state.lastWatermarkTick = now
+			self:UpdateScale()
+			if UI.watermark.Visible then
+				local ping = 0
+				if state.pingItem then
+					pcall(function()
+						ping = floor(state.pingItem:GetValue() + 0.5)
+					end)
+				end
+				local extra = ""
+				local okE, val = pcall(self.WatermarkExtra)
+				if okE and type(val) == "string" and val ~= "" then
+					extra = " | " .. val
+				end
+				local txt = string.format(
+					" | %s | %d fps | %d ms%s",
+					string.lower(self.GameName),
+					floor(state.fpsSmooth + 0.5),
+					ping,
+					extra
+				)
+				if txt ~= lastWmText then
+					lastWmText = txt
+					UI.watermarkInfo.Text = txt
+				end
+			end
+		end
+	end)
+
+	self:UpdateScale()
+	self:DefaultStatus()
+	self:UpdateIndicator()
+
+	return self
+end
+
+function LooprixUI:UpdateScale()
+	local cam = Workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	if vp.X == self.State.lastViewportX and vp.Y == self.State.lastViewportY then
+		return
+	end
+	self.State.lastViewportX = vp.X
+	self.State.lastViewportY = vp.Y
+	local baseW = math.max(self._windowSize.X.Offset + 60, 1)
+	local baseH = math.max(self._windowSize.Y.Offset + 50, 1)
+	self.UI.uiScale.Scale = clamp(math.min(vp.X / baseW, vp.Y / baseH), 0.5, 1)
+end
+
+function LooprixUI:AttachDrag(frame)
+	self._connect(frame.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			self.State.dragging = true
+			self.State.dragInput = input
+			self.State.dragStart = input.Position
+			self.State.startPosition = self.UI.window.Position
+		end
+	end)
+end
+
+function LooprixUI:ApplyTheme()
+	local bindings = self.ThemeBindings
+	for i = #bindings, 1, -1 do
+		local b = bindings[i]
+		local ok = b.obj and b.obj.Parent ~= nil and pcall(function()
+			b.obj[b.prop] = self.Theme[b.role]
+		end)
+		if not ok then
+			table.remove(bindings, i)
+		end
+	end
+	local refreshers = self.ThemeRefreshers
+	for i = #refreshers, 1, -1 do
+		local ok = pcall(refreshers[i])
+		if not ok then
+			table.remove(refreshers, i)
+		end
+	end
+end
+
+function LooprixUI:SetAccentRGB(r, g, b)
+	self.AccentRGB.r = clamp(floor(r + 0.5), 0, 255)
+	self.AccentRGB.g = clamp(floor(g + 0.5), 0, 255)
+	self.AccentRGB.b = clamp(floor(b + 0.5), 0, 255)
+	self.Theme.Accent = Color3.fromRGB(self.AccentRGB.r, self.AccentRGB.g, self.AccentRGB.b)
+	self.Theme.AccentDark = Color3.fromRGB(
+		floor(self.AccentRGB.r * 0.55 + 0.5),
+		floor(self.AccentRGB.g * 0.55 + 0.5),
+		floor(self.AccentRGB.b * 0.55 + 0.5)
+	)
+	self:ApplyTheme()
+end
+
+function LooprixUI:SetChristmasTheme(enabled)
+	enabled = enabled and true or false
+	self.UiState.ChristmasTheme = enabled
+	local palette = enabled and CHRISTMAS_THEME or DEFAULT_THEME
+	for k, v in pairs(palette) do
+		self.Theme[k] = v
+	end
+	self.AccentRGB.r = clamp(floor(self.Theme.Accent.R * 255 + 0.5), 0, 255)
+	self.AccentRGB.g = clamp(floor(self.Theme.Accent.G * 255 + 0.5), 0, 255)
+	self.AccentRGB.b = clamp(floor(self.Theme.Accent.B * 255 + 0.5), 0, 255)
+	if self.ToggleHandles.ChristmasTheme then
+		self.ToggleHandles.ChristmasTheme.set(enabled, false)
+	end
+	if self.SliderHandles.AccentR then
+		self.SliderHandles.AccentR.set(self.AccentRGB.r, false)
+	end
+	if self.SliderHandles.AccentG then
+		self.SliderHandles.AccentG.set(self.AccentRGB.g, false)
+	end
+	if self.SliderHandles.AccentB then
+		self.SliderHandles.AccentB.set(self.AccentRGB.b, false)
+	end
+	if self.DropdownHandles.Preset then
+		self.DropdownHandles.Preset.set(findPresetName(self.ThemePresets, self.AccentRGB.r, self.AccentRGB.g, self.AccentRGB.b), false)
+	end
+	self:ApplyTheme()
+	self:SetStatus(enabled and "christmas theme enabled" or "standard theme enabled", self.Theme.Accent)
+end
+
+function LooprixUI:DefaultStatus()
+	self.State.statusToken = self.State.statusToken + 1
+	if type(self.StatusText) == "function" then
+		local ok, txt = pcall(self.StatusText, self)
+		if ok and type(txt) == "string" then
+			self.UI.statusLabel.Text = txt
+			self.UI.statusLabel.TextColor3 = self.Theme.TextDim
+			return
+		end
+	end
+	self.UI.statusLabel.Text = string.format("%s menu | ready", self.MenuKey.Name)
+	self.UI.statusLabel.TextColor3 = self.Theme.TextDim
+end
+
+function LooprixUI:SetStatus(text, color)
+	self.State.statusToken = self.State.statusToken + 1
+	local token = self.State.statusToken
+	self.UI.statusLabel.Text = tostring(text)
+	self.UI.statusLabel.TextColor3 = color or self.Theme.Text
+	taskLib.delay(3.5, function()
+		if self.Alive and self.State.statusToken == token and self.UI.statusLabel.Parent then
+			self:DefaultStatus()
+		end
+	end)
+end
+
+function LooprixUI:_ensureToasts()
+	if self.ToastGui and self.ToastGui.Parent then
+		return
+	end
+	local sg = Instance.new("ScreenGui")
+	sg.Name = (self.Gui.Name or "Looprix") .. "Toasts"
+	sg.ResetOnSpawn = false
+	sg.IgnoreGuiInset = true
+	sg.DisplayOrder = (self.Gui.DisplayOrder or 999) + 2
+	mountGui(sg, self.PlayerGui)
+	self.ToastGui = sg
+	self.ToastHolder = newInstance("Frame", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -16, 0, 16),
+		Size = UDim2.fromOffset(280, 440),
+	}, sg)
+	newInstance("UIListLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 8),
+		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+	}, self.ToastHolder)
+end
+
+function LooprixUI:Toast(title, text, color, duration)
+	if not self.NotificationsEnabled or not self.Alive then
+		return
+	end
+	self:_ensureToasts()
+	if self.State.toastCount >= 6 then
+		local first = self.ToastHolder:FindFirstChildOfClass("Frame")
+		if first then
+			pcall(function()
+				first:Destroy()
+			end)
+		end
+	end
+	self.State.toastCount = self.State.toastCount + 1
+	local card = newInstance("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = self.Theme.Surface,
+		BorderSizePixel = 0,
+		LayoutOrder = self._nextOrder(),
+	}, self.ToastHolder)
+	makeCorner(card, 7)
+	makeStroke(card, color or self.Theme.Border)
+	newInstance("UIPadding", {
+		PaddingTop = UDim.new(0, 8),
+		PaddingBottom = UDim.new(0, 8),
+		PaddingLeft = UDim.new(0, 11),
+		PaddingRight = UDim.new(0, 11),
+	}, card)
+	newInstance("UIListLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 3),
+	}, card)
+	newInstance("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 15),
+		BackgroundTransparency = 1,
+		Text = tostring(title),
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = color or self.Theme.Accent,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		LayoutOrder = 1,
+	}, card)
+	newInstance("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Text = tostring(text),
+		Font = Enum.Font.Code,
+		TextSize = 12,
+		TextColor3 = self.Theme.TextDim,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 2,
+	}, card)
+	taskLib.delay(duration or 4, function()
+		self.State.toastCount = math.max(0, self.State.toastCount - 1)
+		pcall(function()
+			card:Destroy()
+		end)
+	end)
+end
+
+function LooprixUI:Notify(title, text, color)
+	self:Toast(title, text, color)
+	self:SetStatus(tostring(title) .. ": " .. tostring(text), color)
+end
+
+function LooprixUI:RegisterIndicator(key, label)
+	for _, entry in ipairs(self.IndicatorFeatures) do
+		if entry.key == key then
+			entry.label = label
+			self:UpdateIndicator()
+			return
+		end
+	end
+	table.insert(self.IndicatorFeatures, { key = key, label = label })
+	self:UpdateIndicator()
+end
+
+function LooprixUI:UpdateIndicator()
+	if not self.UI.indicator or not self.UI.indicator.Parent then
+		return
+	end
+	for _, r in ipairs(self.UI.indicatorRows) do
+		pcall(function()
+			r:Destroy()
+		end)
+	end
+	tableClear(self.UI.indicatorRows)
+
+	local function addRow(text)
+		local row = newInstance("Frame", {
+			Size = UDim2.fromOffset(0, 15),
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundTransparency = 1,
+			LayoutOrder = self._nextOrder(),
+		}, self.UI.indicator)
+		local dot = newInstance("Frame", {
+			Position = UDim2.fromOffset(0, 4),
+			Size = UDim2.fromOffset(7, 7),
+			BackgroundColor3 = self.Theme.Accent,
+			BorderSizePixel = 0,
+		}, row)
+		makeCorner(dot, 3)
+		newInstance("TextLabel", {
+			Position = UDim2.fromOffset(13, 0),
+			Size = UDim2.fromOffset(0, 15),
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundTransparency = 1,
+			Text = text,
+			Font = Enum.Font.Code,
+			TextSize = 12,
+			TextColor3 = self.Theme.Text,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}, row)
+		table.insert(self.UI.indicatorRows, row)
+	end
+
+	addRow("[" .. self.MenuKey.Name:upper() .. "] menu")
+	for _, e in ipairs(self.IndicatorFeatures) do
+		if self.Settings[e.key] then
+			addRow(e.label)
+		end
+	end
+end
+
+function LooprixUI:SetMinimized(value)
+	self.State.minimized = value
+	self.State.lastActiveDot = nil
+	local UI = self.UI
+	UI.titleBar.Visible = not value
+	UI.divider.Visible = not value
+	UI.tabsBar.Visible = not value
+	UI.contentArea.Visible = not value
+	UI.statusBar.Visible = not value
+	UI.pill.Visible = value
+	UI.window.Size = value and UDim2.fromOffset(186, 38) or self._windowSize
+	local okA, active = pcall(self.ActiveIndicator)
+	UI.statusDot.BackgroundColor3 = (okA and active) and self.Theme.Accent or self.Theme.TextDim
+end
+
+function LooprixUI:SetMenuKey(keyCode)
+	self.MenuKey = keyCode
+	if self.UI.keybindButton then
+		self.UI.keybindButton.Text = "[" .. keyCode.Name:upper() .. "]"
+	end
+	self:UpdateIndicator()
+	self:DefaultStatus()
+end
+
+function LooprixUI:SelectTab(name)
+	self.State.activeTab = name
+	for tabName, tab in pairs(self.UI.tabs) do
+		local active = tabName == name
+		tab.button.BackgroundColor3 = active and self.Theme.SurfaceHover or self.Theme.Surface
+		tab.stroke.Color = active and self.Theme.Accent or self.Theme.Border
+		tab.label.TextColor3 = active and self.Theme.Text or self.Theme.TextDim
+		tab.underline.Visible = active
+		tab.page.Parent = active and self.UI.contentArea or nil
+	end
+	self.UI.contentArea.CanvasPosition = Vector2.new(0, 0)
+end
+
+function LooprixUI:AddTab(name, layoutOrder)
+	local UI = self.UI
+	local Theme = self.Theme
+	local order = layoutOrder
+	if not order then
+		local count = 0
+		for _ in pairs(UI.tabs) do
+			count = count + 1
+		end
+		order = count + 1
+	end
+
+	local button = newInstance("TextButton", {
+		Size = UDim2.fromOffset(96, 30),
+		BackgroundColor3 = Theme.Surface,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+		LayoutOrder = order,
+	}, UI.tabsBar)
+	makeCorner(button, 6)
+	local stroke = makeStroke(button, Theme.Border)
+
+	local label = newInstance("TextLabel", {
+		Size = UDim2.new(1, -10, 1, 0),
+		Position = UDim2.fromOffset(5, 0),
+		BackgroundTransparency = 1,
+		Text = name,
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = Theme.TextDim,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, button)
+
+	local underline = newInstance("Frame", {
+		Position = UDim2.new(0.15, 0, 1, -2),
+		Size = UDim2.new(0.7, 0, 0, 2),
+		BackgroundColor3 = Theme.Accent,
+		BorderSizePixel = 0,
+		Visible = false,
+	}, button)
+	self._themeBind(underline, "BackgroundColor3", "Accent")
+
+	local page = newInstance("Frame", {
+		Size = UDim2.new(1, -10, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+	}, nil)
+
+	local left = newInstance("Frame", {
+		Size = UDim2.new(0.5, -6, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+	}, page)
+	newInstance("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }, left)
+	newInstance("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 14) }, left)
+
+	local right = newInstance("Frame", {
+		Position = UDim2.new(0.5, 6, 0, 0),
+		Size = UDim2.new(0.5, -6, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+	}, page)
+	newInstance("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }, right)
+	newInstance("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 14) }, right)
+
+	self._connect(button.MouseEnter, function()
+		if self.State.activeTab ~= name then
+			label.TextColor3 = self.Theme.Text
+			stroke.Color = self.Theme.BorderBright
+		end
+	end)
+	self._connect(button.MouseLeave, function()
+		if self.State.activeTab ~= name then
+			label.TextColor3 = self.Theme.TextDim
+			stroke.Color = self.Theme.Border
+		end
+	end)
+	self._connect(button.Activated, function()
+		self:SelectTab(name)
+	end)
+
+	local tab = {
+		button = button,
+		stroke = stroke,
+		label = label,
+		underline = underline,
+		page = page,
+		left = left,
+		right = right,
+	}
+	UI.tabs[name] = tab
+	if not self.State.activeTab then
+		self:SelectTab(name)
+	end
+	return tab
+end
+
+function LooprixUI:AddSection(column, title)
+	local Theme = self.Theme
+	local section = newInstance("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = Theme.Surface,
+		BorderSizePixel = 0,
+		LayoutOrder = self._nextOrder(),
+	}, column)
+	makeCorner(section, 8)
+	self._themeBind(makeStroke(section, Theme.Border), "Color", "Border")
+	self._themeBind(section, "BackgroundColor3", "Surface")
+
+	local topLine = newInstance("Frame", {
+		Size = UDim2.new(1, 0, 0, 2),
+		BackgroundColor3 = Theme.Accent,
+		BorderSizePixel = 0,
+		ZIndex = 2,
+	}, section)
+	self._themeBind(topLine, "BackgroundColor3", "Accent")
+
+	local secTitle = newInstance("TextLabel", {
+		Position = UDim2.fromOffset(10, -8),
+		Size = UDim2.fromOffset(0, 16),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Theme.Surface,
+		BorderSizePixel = 0,
+		Text = " " .. title .. " ",
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = Theme.Text,
+		ZIndex = 3,
+	}, section)
+	self._themeBind(secTitle, "BackgroundColor3", "Surface")
+	self._themeBind(secTitle, "TextColor3", "Text")
+
+	local content = newInstance("Frame", {
+		Position = UDim2.fromOffset(0, 8),
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+	}, section)
+	newInstance("UIPadding", {
+		PaddingTop = UDim.new(0, 8),
+		PaddingBottom = UDim.new(0, 10),
+		PaddingLeft = UDim.new(0, 10),
+		PaddingRight = UDim.new(0, 10),
+	}, content)
+	newInstance("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }, content)
+	return content
+end
+
+function LooprixUI:AddLabel(content, text, color, textSize)
+	return newInstance("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 18),
+		BackgroundTransparency = 1,
+		Text = text,
+		Font = Enum.Font.Code,
+		TextSize = textSize or 13,
+		TextColor3 = color or self.Theme.TextDim,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		LayoutOrder = self._nextOrder(),
+	}, content)
+end
+
+function LooprixUI:AddWrappedLabel(content, text, color, textSize)
+	return newInstance("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Text = text,
+		Font = Enum.Font.Code,
+		TextSize = textSize or 12,
+		TextColor3 = color or self.Theme.TextDim,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		LayoutOrder = self._nextOrder(),
+	}, content)
+end
+
+function LooprixUI:MakeButton(parent, text, callback, size, position)
+	local Theme = self.Theme
+	local b = newInstance("TextButton", {
+		Size = size or UDim2.new(1, 0, 0, 30),
+		Position = position or UDim2.fromOffset(0, 0),
+		BackgroundColor3 = Theme.Background,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = text,
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = Theme.Text,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		LayoutOrder = self._nextOrder(),
+	}, parent)
+	makeCorner(b, 6)
+	local s = makeStroke(b, Theme.Border)
+	local hovered = false
+
+	self._connect(b.MouseEnter, function()
+		hovered = true
+		b.BackgroundColor3 = self.Theme.SurfaceHover
+		b.TextColor3 = self.Theme.Accent
+		s.Color = self.Theme.Accent
+	end)
+	self._connect(b.MouseLeave, function()
+		hovered = false
+		b.BackgroundColor3 = self.Theme.Background
+		b.TextColor3 = self.Theme.Text
+		s.Color = self.Theme.Border
+	end)
+	self._connect(b.Activated, function()
+		TweenService:Create(b, TWEEN_PRESS, { BackgroundColor3 = self.Theme.AccentDark }):Play()
+		taskLib.delay(0.09, function()
+			if b.Parent then
+				TweenService:Create(b, TWEEN_RELEASE, {
+					BackgroundColor3 = hovered and self.Theme.SurfaceHover or self.Theme.Background,
+				}):Play()
+			end
+		end)
+		if callback then
+			taskLib.spawn(function()
+				pcall(callback)
+			end)
+		end
+	end)
+	return b
+end
+
+function LooprixUI:AddButton(content, text, callback)
+	return self:MakeButton(content, text, callback)
+end
+
+function LooprixUI:AddPair(content, textA, textB, callbackA, callbackB)
+	local h = newInstance("Frame", {
+		Size = UDim2.new(1, 0, 0, 30),
+		BackgroundTransparency = 1,
+		LayoutOrder = self._nextOrder(),
+	}, content)
+	local left = self:MakeButton(h, textA, callbackA, UDim2.new(0.5, -4, 0, 30), UDim2.fromOffset(0, 0))
+	local right = self:MakeButton(h, textB, callbackB, UDim2.new(0.5, -4, 0, 30), UDim2.new(0.5, 4, 0, 0))
+	return h, left, right
+end
+
+function LooprixUI:AddToggle(content, title, key, onChange, store)
+	store = store or self.Settings
+	local Theme = self.Theme
+	local row = newInstance("TextButton", {
+		Size = UDim2.new(1, 0, 0, 26),
+		BackgroundTransparency = 1,
+		Text = "",
+		AutoButtonColor = false,
+		LayoutOrder = self._nextOrder(),
+	}, content)
+	local box = newInstance("Frame", {
+		Position = UDim2.new(0, 0, 0.5, -8),
+		Size = UDim2.fromOffset(16, 16),
+		BackgroundColor3 = Theme.Background,
+		BorderSizePixel = 0,
+	}, row)
+	makeCorner(box, 4)
+	local boxStroke = makeStroke(box, Theme.Border)
+	local fill = newInstance("Frame", {
+		Position = UDim2.fromOffset(3, 3),
+		Size = UDim2.fromOffset(10, 10),
+		BackgroundColor3 = Theme.Accent,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+	}, box)
+	makeCorner(fill, 2)
+	self._themeBind(fill, "BackgroundColor3", "Accent")
+	local label = newInstance("TextLabel", {
+		Position = UDim2.fromOffset(24, 0),
+		Size = UDim2.new(1, -24, 1, 0),
+		BackgroundTransparency = 1,
+		Text = title,
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = Theme.TextDim,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, row)
+
+	local state = store[key] and true or false
+	local hovered = false
+
+	local function render()
+		TweenService:Create(fill, TWEEN_TOGGLE, { BackgroundTransparency = state and 0 or 1 }):Play()
+		boxStroke.Color = state and self.Theme.Accent or (hovered and self.Theme.BorderBright or self.Theme.Border)
+		label.TextColor3 = (state or hovered) and self.Theme.Text or self.Theme.TextDim
+	end
+
+	table.insert(self.ThemeRefreshers, render)
+	self._connect(row.MouseEnter, function()
+		hovered = true
+		render()
+	end)
+	self._connect(row.MouseLeave, function()
+		hovered = false
+		render()
+	end)
+
+	local function apply(value, fire)
+		value = value and true or false
+		local prev = state
+		store[key] = value
+		if fire ~= false and onChange then
+			local ok, result = pcall(onChange, value)
+			if not ok or result == false then
+				store[key] = prev
+				return
+			end
+		end
+		state = value
+		render()
+		self:UpdateIndicator()
+	end
+
+	self._connect(row.Activated, function()
+		apply(not state, true)
+	end)
+
+	local handle = {
+		set = function(v, fire)
+			if (v and true or false) ~= state then
+				apply(v, fire)
+			end
+		end,
+		get = function()
+			return state
+		end,
+	}
+	self.ToggleHandles[key] = handle
+	render()
+	return handle
+end
+
+function LooprixUI:AddSlider(content, id, title, defaultValue, minValue, maxValue, step, decimals, onCommit)
+	local Theme = self.Theme
+	step = (type(step) == "number" and step > 0) and step or 1
+	decimals = (type(decimals) == "number" and decimals >= 0) and decimals or 0
+
+	local holder = newInstance("Frame", {
+		Size = UDim2.new(1, 0, 0, 38),
+		BackgroundTransparency = 1,
+		LayoutOrder = self._nextOrder(),
+	}, content)
+	local label = newInstance("TextLabel", {
+		Size = UDim2.new(1, -60, 0, 20),
+		BackgroundTransparency = 1,
+		Text = "",
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = Theme.TextDim,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, holder)
+	self._themeBind(label, "TextColor3", "TextDim")
+	local track = newInstance("TextButton", {
+		Position = UDim2.new(0, 0, 0, 27),
+		Size = UDim2.new(1, 0, 0, 7),
+		BackgroundColor3 = Theme.Track,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+	}, holder)
+	makeCorner(track, 3)
+	self._themeBind(track, "BackgroundColor3", "Track")
+	local fill = newInstance("Frame", {
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Theme.Accent,
+		BorderSizePixel = 0,
+	}, track)
+	makeCorner(fill, 3)
+	self._themeBind(fill, "BackgroundColor3", "Accent")
+
+	local span = math.max(maxValue - minValue, 1e-9)
+	local value = clamp(defaultValue, minValue, maxValue)
+
+	local function format(v)
+		if decimals <= 0 then
+			return tostring(floor(v + 0.5))
+		end
+		return string.format("%." .. decimals .. "f", v)
+	end
+
+	local function render()
+		label.Text = title .. ": " .. format(value)
+		fill.Size = UDim2.fromScale(clamp((value - minValue) / span, 0, 1), 1)
+	end
+
+	local function commit(v, fire)
+		v = clamp(v, minValue, maxValue)
+		v = clamp(floor((v - minValue) / step + 0.5) * step + minValue, minValue, maxValue)
+		value = v
+		render()
+		if fire ~= false and onCommit then
+			pcall(onCommit, value)
+		end
+	end
+
+	local function stepper(text, xOffset, delta)
+		local b = newInstance("TextButton", {
+			Position = UDim2.new(1, xOffset, 0, 0),
+			Size = UDim2.fromOffset(24, 20),
+			BackgroundColor3 = Theme.Background,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = text,
+			Font = Enum.Font.Code,
+			TextSize = 13,
+			TextColor3 = Theme.TextDim,
+		}, holder)
+		makeCorner(b, 4)
+		local s = makeStroke(b, Theme.Border)
+		self._connect(b.MouseEnter, function()
+			b.TextColor3 = self.Theme.Accent
+			s.Color = self.Theme.Accent
+		end)
+		self._connect(b.MouseLeave, function()
+			b.TextColor3 = self.Theme.TextDim
+			s.Color = self.Theme.Border
+		end)
+		self._connect(b.Activated, function()
+			commit(value + delta, true)
+		end)
+		return b
+	end
+
+	stepper("+", -52, step)
+	stepper("-", -24, -step)
+
+	self._connect(track.MouseEnter, function()
+		track.BackgroundColor3 = self.Theme.SurfaceHover
+	end)
+	self._connect(track.MouseLeave, function()
+		track.BackgroundColor3 = self.Theme.Track
+	end)
+
+	local sliderDragging = false
+	local sliderInput = nil
+	local function setFromX(x)
+		local w = math.max(track.AbsoluteSize.X, 1)
+		local ratio = clamp((x - track.AbsolutePosition.X) / w, 0, 1)
+		commit(minValue + ratio * span, true)
+	end
+
+	self._connect(track.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			sliderDragging = true
+			sliderInput = input
+			setFromX(input.Position.X)
+		end
+	end)
+	self._connect(UserInputService.InputChanged, function(input)
+		if not sliderDragging then
+			return
+		end
+		if input == sliderInput or input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			setFromX(input.Position.X)
+		end
+	end)
+	self._connect(UserInputService.InputEnded, function(input)
+		if sliderDragging and (input == sliderInput or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+			sliderDragging = false
+			sliderInput = nil
+		end
+	end)
+
+	local handle = {
+		set = function(v, fire)
+			commit(v, fire)
+		end,
+		get = function()
+			return value
+		end,
+	}
+	self.SliderHandles[id] = handle
+	render()
+	return handle
+end
+
+function LooprixUI:AddDropdown(content, options, defaultOption, callback, id)
+	local Theme = self.Theme
+	options = options or {}
+
+	local holder = newInstance("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = self._nextOrder(),
+	}, content)
+	newInstance("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }, holder)
+
+	local header = newInstance("TextButton", {
+		Size = UDim2.new(1, 0, 0, 30),
+		BackgroundColor3 = Theme.Background,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+		LayoutOrder = 1,
+	}, holder)
+	makeCorner(header, 6)
+	local headerStroke = makeStroke(header, Theme.Border)
+	local valueLabel = newInstance("TextLabel", {
+		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(1, -34, 1, 0),
+		BackgroundTransparency = 1,
+		Text = defaultOption or options[1] or "none",
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, header)
+	self._themeBind(valueLabel, "TextColor3", "Text")
+	local indicatorLabel = newInstance("TextLabel", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(14, 14),
+		BackgroundTransparency = 1,
+		Text = "+",
+		Font = Enum.Font.Code,
+		TextSize = 14,
+		TextColor3 = Theme.TextDim,
+	}, header)
+
+	local optionsFrame = newInstance("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Visible = false,
+		LayoutOrder = 2,
+	}, holder)
+	newInstance("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, optionsFrame)
+
+	local selected = defaultOption or options[1] or "none"
+	local open = false
+	local optionButtons, optionConnections = {}, {}
+
+	local function refreshStyles()
+		for option, e in pairs(optionButtons) do
+			e.label.TextColor3 = option == selected and self.Theme.Accent or self.Theme.TextDim
+		end
+	end
+
+	local function setOpen(v)
+		open = v
+		optionsFrame.Visible = v
+		indicatorLabel.Text = v and "-" or "+"
+	end
+
+	local function rebuild()
+		for _, c in ipairs(optionConnections) do
+			pcall(function()
+				c:Disconnect()
+			end)
+		end
+		tableClear(optionConnections)
+		for _, e in pairs(optionButtons) do
+			pcall(function()
+				e.button:Destroy()
+			end)
+		end
+		tableClear(optionButtons)
+
+		for index, option in ipairs(options) do
+			local b = newInstance("TextButton", {
+				Size = UDim2.new(1, 0, 0, 26),
+				BackgroundColor3 = self.Theme.Background,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Text = "",
+				LayoutOrder = index,
+			}, optionsFrame)
+			makeCorner(b, 5)
+			makeStroke(b, self.Theme.Border)
+			local l = newInstance("TextLabel", {
+				Position = UDim2.fromOffset(10, 0),
+				Size = UDim2.new(1, -20, 1, 0),
+				BackgroundTransparency = 1,
+				Text = option,
+				Font = Enum.Font.Code,
+				TextSize = 13,
+				TextColor3 = self.Theme.TextDim,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			}, b)
+			optionButtons[option] = { button = b, label = l }
+			table.insert(optionConnections, b.MouseEnter:Connect(function()
+				b.BackgroundColor3 = self.Theme.SurfaceHover
+			end))
+			table.insert(optionConnections, b.MouseLeave:Connect(function()
+				b.BackgroundColor3 = self.Theme.Background
+			end))
+			table.insert(optionConnections, b.Activated:Connect(function()
+				selected = option
+				valueLabel.Text = option
+				refreshStyles()
+				setOpen(false)
+				if callback then
+					taskLib.spawn(function()
+						pcall(callback, option)
+					end)
+				end
+			end))
+		end
+		refreshStyles()
+	end
+
+	rebuild()
+	table.insert(self.ThemeRefreshers, refreshStyles)
+
+	self._connect(header.MouseEnter, function()
+		header.BackgroundColor3 = self.Theme.SurfaceHover
+		headerStroke.Color = self.Theme.Accent
+	end)
+	self._connect(header.MouseLeave, function()
+		header.BackgroundColor3 = self.Theme.Background
+		headerStroke.Color = self.Theme.Border
+	end)
+	self._connect(header.Activated, function()
+		setOpen(not open)
+	end)
+
+	local handle = {}
+	handle.get = function()
+		return selected
+	end
+	handle.set = function(option, fire)
+		for _, o in ipairs(options) do
+			if o == option then
+				selected = option
+				valueLabel.Text = option
+				refreshStyles()
+				if fire and callback then
+					taskLib.spawn(function()
+						pcall(callback, option)
+					end)
+				end
+				return true
+			end
+		end
+		return false
+	end
+	handle.refresh = function(newOptions)
+		options = newOptions or {}
+		local found = false
+		for _, o in ipairs(options) do
+			if o == selected then
+				found = true
+				break
+			end
+		end
+		if not found then
+			selected = options[1] or "none"
+			valueLabel.Text = selected
+		end
+		rebuild()
+	end
+
+	if id then
+		self.DropdownHandles[id] = handle
+	end
+	return handle
+end
+
+function LooprixUI:AddInput(content, placeholder, default)
+	local box = newInstance("TextBox", {
+		Size = UDim2.new(1, 0, 0, 30),
+		BackgroundColor3 = self.Theme.Background,
+		BorderSizePixel = 0,
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = self.Theme.Text,
+		PlaceholderText = placeholder or "",
+		PlaceholderColor3 = self.Theme.TextDim,
+		Text = default or "",
+		ClearTextOnFocus = false,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ClipsDescendants = true,
+		LayoutOrder = self._nextOrder(),
+	}, content)
+	makeCorner(box, 6)
+	self._themeBind(makeStroke(box, self.Theme.Border), "Color", "Border")
+	self._themeBind(box, "BackgroundColor3", "Background")
+	newInstance("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, box)
+	return box
+end
+
+function LooprixUI:AddKeybind(content, title)
+	local row = newInstance("Frame", {
+		Size = UDim2.new(1, 0, 0, 30),
+		BackgroundTransparency = 1,
+		LayoutOrder = self._nextOrder(),
+	}, content)
+	local lbl = newInstance("TextLabel", {
+		Size = UDim2.new(1, -112, 1, 0),
+		BackgroundTransparency = 1,
+		Text = title,
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = self.Theme.TextDim,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, row)
+	self._themeBind(lbl, "TextColor3", "TextDim")
+	local btn = newInstance("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 0, 0.5, 0),
+		Size = UDim2.fromOffset(106, 30),
+		BackgroundColor3 = self.Theme.Background,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "[" .. self.MenuKey.Name:upper() .. "]",
+		Font = Enum.Font.Code,
+		TextSize = 12,
+		TextColor3 = self.Theme.Text,
+	}, row)
+	makeCorner(btn, 6)
+	self.UI.keybindButton = btn
+	local s = makeStroke(btn, self.Theme.Border)
+	self._connect(btn.MouseEnter, function()
+		btn.TextColor3 = self.Theme.Accent
+		s.Color = self.Theme.Accent
+	end)
+	self._connect(btn.MouseLeave, function()
+		btn.TextColor3 = self.Theme.Text
+		s.Color = self.Theme.Border
+	end)
+	self._connect(btn.Activated, function()
+		self.State.keybindListening = true
+		btn.Text = "..."
+	end)
+	return btn
+end
+
+function LooprixUI:AddDiscordCard(section, opts)
+	opts = opts or {}
+	local invite = opts.Invite or "https://discord.gg/"
+	local iconId = normalizeAssetId(opts.IconId) or 8248378219
+	local author = opts.Author or "Developer"
+	local desc = opts.Description or "Join Discord for updates, more scripts & support"
+	local Theme = self.Theme
+
+	local discordCard = newInstance("TextButton", {
+		Name = "DiscordCard",
+		Size = UDim2.new(1, 0, 0, 72),
+		BackgroundColor3 = Theme.Background,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+		LayoutOrder = self._nextOrder(),
+	}, section)
+	makeCorner(discordCard, 7)
+	local discordStroke = makeStroke(discordCard, Theme.Border)
+
+	local icon = newInstance("ImageLabel", {
+		Position = UDim2.fromOffset(10, 10),
+		Size = UDim2.fromOffset(34, 34),
+		BackgroundColor3 = Theme.Discord,
+		BorderSizePixel = 0,
+		ScaleType = Enum.ScaleType.Fit,
+		Image = formatAssetThumb(iconId),
+	}, discordCard)
+	makeCorner(icon, 6)
+
+	newInstance("TextLabel", {
+		Position = UDim2.fromOffset(52, 8),
+		Size = UDim2.new(1, -62, 0, 15),
+		BackgroundTransparency = 1,
+		Text = author,
+		Font = Enum.Font.Code,
+		TextSize = 13,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, discordCard)
+
+	newInstance("TextLabel", {
+		Position = UDim2.fromOffset(52, 24),
+		Size = UDim2.new(1, -62, 0, 26),
+		BackgroundTransparency = 1,
+		Text = desc,
+		Font = Enum.Font.Code,
+		TextSize = 11,
+		TextColor3 = Theme.TextDim,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+	}, discordCard)
+
+	local actionLabel = newInstance("TextLabel", {
+		Position = UDim2.fromOffset(52, 52),
+		Size = UDim2.new(1, -62, 0, 14),
+		BackgroundTransparency = 1,
+		Text = "Tap to copy invite link",
+		Font = Enum.Font.Code,
+		TextSize = 11,
+		TextColor3 = Theme.Discord,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, discordCard)
+
+	local function copyDiscord()
+		local copied = copyToClipboard(invite)
+		self.State.copyResetToken = self.State.copyResetToken + 1
+		local token = self.State.copyResetToken
+		if copied then
+			actionLabel.Text = "Copied! " .. string.gsub(invite, "^https://", "")
+			actionLabel.TextColor3 = self.Theme.Text
+			self:SetStatus("discord invite copied to clipboard", self.Theme.Success)
+		else
+			actionLabel.Text = invite
+			actionLabel.TextColor3 = self.Theme.Text
+			self:SetStatus("clipboard unavailable: " .. invite, self.Theme.Danger)
+		end
+		taskLib.delay(2.5, function()
+			if self.Alive and self.State.copyResetToken == token and actionLabel.Parent then
+				actionLabel.Text = "Tap to copy invite link"
+				actionLabel.TextColor3 = self.Theme.Discord
+			end
+		end)
+	end
+
+	self._connect(discordCard.MouseEnter, function()
+		discordCard.BackgroundColor3 = self.Theme.SurfaceHover
+		discordStroke.Color = self.Theme.Discord
+	end)
+	self._connect(discordCard.MouseLeave, function()
+		discordCard.BackgroundColor3 = self.Theme.Background
+		discordStroke.Color = self.Theme.Border
+	end)
+	self._connect(discordCard.Activated, copyDiscord)
+
+	if opts.IncludeButton ~= false then
+		self:AddButton(section, "Copy Invite", copyDiscord)
+	end
+	return discordCard, copyDiscord
+end
+
+function LooprixUI:ConfigFileApiReady()
+	return type(writefile) == "function"
+		and type(readfile) == "function"
+		and type(isfile) == "function"
+		and type(listfiles) == "function"
+end
+
+function LooprixUI:ConfigEnsureFolder()
+	pcall(function()
+		if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder(self.ConfigFolder) then
+			makefolder(self.ConfigFolder)
+		end
+	end)
+end
+
+function LooprixUI:ConfigSanitize(name)
+	return (string.gsub(tostring(name or ""), "[^%w%-]", ""))
+end
+
+function LooprixUI:ConfigPath(name)
+	return self.ConfigFolder .. "/" .. name .. ".json"
+end
+
+function LooprixUI:ConfigList()
+	local out = {}
+	if type(listfiles) == "function" and type(isfolder) == "function" and isfolder(self.ConfigFolder) then
+		local ok, files = pcall(listfiles, self.ConfigFolder)
+		if ok and type(files) == "table" then
+			for _, p in ipairs(files) do
+				local n = tostring(p):match("([^/\\]+)%.json$")
+				if n then
+					table.insert(out, n)
+				end
+			end
+		end
+	end
+	if #out == 0 then
+		out = { "none" }
+	end
+	table.sort(out)
+	return out
+end
+
+function LooprixUI:ConfigRefresh()
+	if self.DropdownHandles.Config then
+		self.DropdownHandles.Config.refresh(self:ConfigList())
+	end
+end
+
+function LooprixUI:ConfigCurrentName()
+	local typed = self:ConfigSanitize(self.UI.configNameBox and self.UI.configNameBox.Text or "")
+	if #typed > 0 then
+		return typed
+	end
+	local sel = self.DropdownHandles.Config and self.DropdownHandles.Config.get() or nil
+	if sel and sel ~= "none" then
+		return sel
+	end
+	return nil
+end
+
+function LooprixUI:ConfigCollect()
+	local sc = {}
+	for k, v in pairs(self.Settings) do
+		sc[k] = v
+	end
+	local tuning = {}
+	for id, h in pairs(self.SliderHandles) do
+		tuning[id] = h.get()
+	end
+	local drops = {}
+	for id, h in pairs(self.DropdownHandles) do
+		if id ~= "Config" and id ~= "Preset" then
+			drops[id] = h.get()
+		end
+	end
+	return {
+		settings = sc,
+		ui = {
+			ChristmasTheme = self.UiState.ChristmasTheme,
+			Watermark = self.UiState.Watermark,
+			KeybindIndicator = self.UiState.KeybindIndicator,
+			MenuKey = self.MenuKey.Name,
+		},
+		tuning = tuning,
+		dropdowns = drops,
+		theme = { self.AccentRGB.r, self.AccentRGB.g, self.AccentRGB.b },
+	}
+end
+
+function LooprixUI:ConfigApply(data)
+	if type(data) ~= "table" then
+		return false
+	end
+	if type(data.ui) == "table" and type(data.ui.ChristmasTheme) == "boolean" then
+		self.UiState.ChristmasTheme = data.ui.ChristmasTheme
+		if self.ToggleHandles.ChristmasTheme then
+			self.ToggleHandles.ChristmasTheme.set(data.ui.ChristmasTheme, false)
+		end
+	end
+	if type(data.theme) == "table" then
+		local r, g, b = data.theme[1], data.theme[2], data.theme[3]
+		if type(r) == "number" and self.SliderHandles.AccentR then
+			self.SliderHandles.AccentR.set(r, false)
+		end
+		if type(g) == "number" and self.SliderHandles.AccentG then
+			self.SliderHandles.AccentG.set(g, false)
+		end
+		if type(b) == "number" and self.SliderHandles.AccentB then
+			self.SliderHandles.AccentB.set(b, false)
+		end
+		if type(r) == "number" and type(g) == "number" and type(b) == "number" then
+			self:SetAccentRGB(r, g, b)
+			if self.DropdownHandles.Preset then
+				self.DropdownHandles.Preset.set(findPresetName(self.ThemePresets, r, g, b), false)
+			end
+		end
+	end
+	if type(data.tuning) == "table" then
+		for id, v in pairs(data.tuning) do
+			if id ~= "AccentR" and id ~= "AccentG" and id ~= "AccentB" and self.SliderHandles[id] and type(v) == "number" then
+				self.SliderHandles[id].set(v, true)
+			end
+		end
+	end
+	if type(data.dropdowns) == "table" then
+		for id, v in pairs(data.dropdowns) do
+			if self.DropdownHandles[id] and type(v) == "string" then
+				self.DropdownHandles[id].set(v, true)
+			end
+		end
+	end
+	if type(data.settings) == "table" then
+		for k, v in pairs(data.settings) do
+			if type(v) == "boolean" and self.ToggleHandles[k] then
+				self.ToggleHandles[k].set(v, true)
+			end
+		end
+	end
+	if type(data.ui) == "table" then
+		if type(data.ui.Watermark) == "boolean" and self.ToggleHandles.Watermark then
+			self.ToggleHandles.Watermark.set(data.ui.Watermark, true)
+		end
+		if type(data.ui.KeybindIndicator) == "boolean" and self.ToggleHandles.KeybindIndicator then
+			self.ToggleHandles.KeybindIndicator.set(data.ui.KeybindIndicator, true)
+		end
+		if type(data.ui.MenuKey) == "string" then
+			local ok, kc = pcall(function()
+				return Enum.KeyCode[data.ui.MenuKey]
+			end)
+			if ok and typeOf(kc) == "EnumItem" and kc.EnumType == Enum.KeyCode then
+				self:SetMenuKey(kc)
+			end
+		end
+	end
+	return true
+end
+
+function LooprixUI:ConfigSave(requireTyped)
+	if not self:ConfigFileApiReady() then
+		self:SetStatus("file api unavailable in this executor", self.Theme.Danger)
+		return
+	end
+	local name = requireTyped
+		and self:ConfigSanitize(self.UI.configNameBox and self.UI.configNameBox.Text or "")
+		or self:ConfigCurrentName()
+	if not name or #name == 0 then
+		self:SetStatus("enter a config name first", self.Theme.Danger)
+		return
+	end
+	self:ConfigEnsureFolder()
+	local ok, encoded = pcall(function()
+		return HttpService:JSONEncode(self:ConfigCollect())
+	end)
+	if not ok then
+		self:SetStatus("failed to encode config", self.Theme.Danger)
+		return
+	end
+	local wrote = pcall(writefile, self:ConfigPath(name), encoded)
+	if wrote then
+		if self.UI.configNameBox then
+			self.UI.configNameBox.Text = name
+		end
+		self:ConfigRefresh()
+		if self.DropdownHandles.Config then
+			self.DropdownHandles.Config.set(name, false)
+		end
+		self:SetStatus("saved " .. self:ConfigPath(name), self.Theme.Success)
+	else
+		self:SetStatus("failed to write config", self.Theme.Danger)
+	end
+end
+
+function LooprixUI:ConfigLoad()
+	if not self:ConfigFileApiReady() then
+		self:SetStatus("file api unavailable in this executor", self.Theme.Danger)
+		return
+	end
+	local name = self:ConfigCurrentName()
+	if not name or name == "none" then
+		self:SetStatus("select a config to load", self.Theme.Danger)
+		return
+	end
+	if not isfile(self:ConfigPath(name)) then
+		self:SetStatus("config not found: " .. name, self.Theme.Danger)
+		return
+	end
+	local okRead, content = pcall(readfile, self:ConfigPath(name))
+	if not okRead then
+		self:SetStatus("failed to read config", self.Theme.Danger)
+		return
+	end
+	local okDecode, data = pcall(function()
+		return HttpService:JSONDecode(content)
+	end)
+	if okDecode and self:ConfigApply(data) then
+		self:SetStatus("loaded config: " .. name, self.Theme.Success)
+	else
+		self:SetStatus("config is corrupted: " .. name, self.Theme.Danger)
+	end
+end
+
+function LooprixUI:ConfigDelete()
+	if not self:ConfigFileApiReady() or type(delfile) ~= "function" then
+		self:SetStatus("file api unavailable in this executor", self.Theme.Danger)
+		return
+	end
+	local name = self:ConfigCurrentName()
+	if not name or name == "none" then
+		self:SetStatus("select a config to delete", self.Theme.Danger)
+		return
+	end
+	if not isfile(self:ConfigPath(name)) then
+		self:SetStatus("config not found: " .. name, self.Theme.Danger)
+		return
+	end
+	local removed = pcall(delfile, self:ConfigPath(name))
+	if removed then
+		self:ConfigRefresh()
+		self:SetStatus("deleted config: " .. name, self.Theme.Success)
+	else
+		self:SetStatus("failed to delete config", self.Theme.Danger)
+	end
+end
+
+function LooprixUI:AddSettingsTab(opts)
+	opts = opts or {}
+	local settingsTab = self:AddTab(opts.TabName or "Settings", opts.LayoutOrder)
+
+	local keybinds = self:AddSection(settingsTab.left, "Keybinds")
+	self:AddKeybind(keybinds, "Open / Close")
+	self:AddToggle(keybinds, "Keybind Indicator", "KeybindIndicator", function(enabled)
+		self.UI.indicator.Visible = enabled
+		return true
+	end, self.UiState)
+
+	local watermarkSection = self:AddSection(settingsTab.left, "Watermark")
+	self:AddToggle(watermarkSection, "Enabled", "Watermark", function(enabled)
+		self.UI.watermark.Visible = enabled
+		return true
+	end, self.UiState)
+	self:AddSlider(watermarkSection, "WatermarkX", "Position X", self.UiState.WatermarkX, 0, 95, 0.5, 1, function(v)
+		self.UiState.WatermarkX = v
+		self.UI.watermark.Position = UDim2.fromScale(self.UiState.WatermarkX / 100, self.UiState.WatermarkY / 100)
+	end)
+	self:AddSlider(watermarkSection, "WatermarkY", "Position Y", self.UiState.WatermarkY, 0, 95, 0.5, 1, function(v)
+		self.UiState.WatermarkY = v
+		self.UI.watermark.Position = UDim2.fromScale(self.UiState.WatermarkX / 100, self.UiState.WatermarkY / 100)
+	end)
+
+	local themeSection = self:AddSection(settingsTab.left, "Theme")
+	self:AddToggle(themeSection, "Christmas Theme", "ChristmasTheme", function(enabled)
+		self:SetChristmasTheme(enabled)
+		return true
+	end, self.UiState)
+	local presetNames = {}
+	for _, p in ipairs(self.ThemePresets) do
+		table.insert(presetNames, p.name)
+	end
+	table.insert(presetNames, "Custom")
+	local initialPreset = findPresetName(self.ThemePresets, self.AccentRGB.r, self.AccentRGB.g, self.AccentRGB.b)
+	self:AddDropdown(themeSection, presetNames, initialPreset, function(option)
+		for _, p in ipairs(self.ThemePresets) do
+			if p.name == option then
+				if self.SliderHandles.AccentR then
+					self.SliderHandles.AccentR.set(p.r, false)
+				end
+				if self.SliderHandles.AccentG then
+					self.SliderHandles.AccentG.set(p.g, false)
+				end
+				if self.SliderHandles.AccentB then
+					self.SliderHandles.AccentB.set(p.b, false)
+				end
+				self:SetAccentRGB(p.r, p.g, p.b)
+				break
+			end
+		end
+	end, "Preset")
+	self:AddSlider(themeSection, "AccentR", "Accent R", self.AccentRGB.r, 0, 255, 1, 0, function(v)
+		self:SetAccentRGB(v, self.AccentRGB.g, self.AccentRGB.b)
+		if self.DropdownHandles.Preset then
+			self.DropdownHandles.Preset.set(findPresetName(self.ThemePresets, self.AccentRGB.r, self.AccentRGB.g, self.AccentRGB.b), false)
+		end
+	end)
+	self:AddSlider(themeSection, "AccentG", "Accent G", self.AccentRGB.g, 0, 255, 1, 0, function(v)
+		self:SetAccentRGB(self.AccentRGB.r, v, self.AccentRGB.b)
+		if self.DropdownHandles.Preset then
+			self.DropdownHandles.Preset.set(findPresetName(self.ThemePresets, self.AccentRGB.r, self.AccentRGB.g, self.AccentRGB.b), false)
+		end
+	end)
+	self:AddSlider(themeSection, "AccentB", "Accent B", self.AccentRGB.b, 0, 255, 1, 0, function(v)
+		self:SetAccentRGB(self.AccentRGB.r, self.AccentRGB.g, v)
+		if self.DropdownHandles.Preset then
+			self.DropdownHandles.Preset.set(findPresetName(self.ThemePresets, self.AccentRGB.r, self.AccentRGB.g, self.AccentRGB.b), false)
+		end
+	end)
+
+	local configSection = self:AddSection(settingsTab.right, "Config")
+	self.UI.configNameBox = self:AddInput(configSection, "config name", "")
+	self:AddDropdown(configSection, self:ConfigList(), "none", function() end, "Config")
+	self:AddPair(configSection, "Load", "Save", function()
+		self:ConfigLoad()
+	end, function()
+		self:ConfigSave(false)
+	end)
+	self:AddPair(configSection, "Create", "Delete", function()
+		self:ConfigSave(true)
+	end, function()
+		self:ConfigDelete()
+	end)
+	self:ConfigRefresh()
+
+	if opts.Credits ~= false then
+		local credits = self:AddSection(settingsTab.right, "Credits")
+		for _, entry in ipairs(opts.Credits or {
+			{ text = "Owners / Developers", role = "Accent", size = 12 },
+			{ text = "Slivkineepy", role = "Text" },
+			{ text = "Helpers", role = "Accent", size = 12 },
+			{ text = "looprix community", role = "TextDim" },
+			{ text = "discord.gg/ckZUQX3fYx", role = "TextDim", size = 11 },
+		}) do
+			self:AddLabel(credits, entry.text, self.Theme[entry.role or "TextDim"], entry.size)
+		end
+	end
+
+	return settingsTab
+end
+
+function LooprixUI:CreateKeySystem(config, onSuccess)
+	config = config or {}
+	local Title = config.Title or "looprix"
+	local Subtitle = config.Subtitle or "K E Y   S Y S T E M"
+	local Keys = config.Keys or {}
+	local DiscordLink = config.DiscordLink or "https://discord.gg/ckZUQX3fYx"
+	local DiscordIcons = config.DiscordIcons or { 8248378219, 9750871486 }
+	local SaveFile = config.SaveFile or "looprix_key.txt"
+
+	local keyEnv = (type(getgenv) == "function" and getgenv()) or _G
+	if keyEnv.LooprixKeyClose then
+		pcall(keyEnv.LooprixKeyClose)
+	end
+
+	local BACKGROUND = Color3.fromRGB(16, 21, 20)
+	local SURFACE = Color3.fromRGB(24, 32, 30)
+	local SURFACE_HOVER = Color3.fromRGB(33, 44, 41)
+	local BORDER = Color3.fromRGB(52, 76, 68)
+	local TEXT = Color3.fromRGB(242, 246, 244)
+	local MUTED = Color3.fromRGB(146, 166, 158)
+	local ACCENT = Color3.fromRGB(214, 78, 88)
+	local ACCENT_HOVER = Color3.fromRGB(228, 102, 112)
+	local ERROR = Color3.fromRGB(240, 96, 100)
+	local SUCCESS = Color3.fromRGB(78, 196, 128)
+	local FONT = "rbxasset://fonts/families/GothamSSm.json"
+	local WIDTH, HEIGHT = 368, 384
+
+	local function create(className, properties, parent)
+		local object = Instance.new(className)
+		for property, value in pairs(properties) do
+			object[property] = value
+		end
+		object.Parent = parent
+		return object
+	end
+
+	local function round(object, radius)
+		create("UICorner", { CornerRadius = UDim.new(0, radius) }, object)
+	end
+
+	local function outline(object, color)
+		return create("UIStroke", {
+			Color = color or BORDER,
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}, object)
+	end
+
+	local function tween(object, info, goal)
+		TweenService:Create(object, info, goal):Play()
+	end
+
+	local function hover(button, normal, active)
+		button.MouseEnter:Connect(function()
+			tween(button, TWEEN_KEY_HOVER, { BackgroundColor3 = active })
+		end)
+		button.MouseLeave:Connect(function()
+			tween(button, TWEEN_KEY_HOVER, { BackgroundColor3 = normal })
+		end)
+	end
+
+	local function text(parent, properties, weight)
+		local base = {
+			BackgroundTransparency = 1,
+			FontFace = Font.new(FONT, weight or Enum.FontWeight.Regular),
+			TextColor3 = TEXT,
+			TextSize = 14,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}
+		for property, value in pairs(properties) do
+			base[property] = value
+		end
+		return create("TextLabel", base, parent)
+	end
+
+	local iconImages = {}
+	local function discordIcon(parent, position, size)
+		local image = create("ImageLabel", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = position,
+			Size = UDim2.fromOffset(size, size),
+			BackgroundTransparency = 1,
+			ScaleType = Enum.ScaleType.Fit,
+		}, parent)
+		table.insert(iconImages, image)
+		return image
+	end
+
+	local function loadIcons()
+		for _, rawId in ipairs(DiscordIcons) do
+			local id = normalizeAssetId(rawId)
+			if id then
+				local content = formatAssetThumb(id)
+				for _, image in ipairs(iconImages) do
+					image.Image = content
+				end
+				local deadline = os.clock() + 6
+				while os.clock() < deadline do
+					if not iconImages[1] or not iconImages[1].Parent or iconImages[1].IsLoaded then
+						return
+					end
+					taskLib.wait(0.2)
+				end
+			end
+		end
+	end
+
+	local keyGui = create("ScreenGui", {
+		Name = "LooprixKeySystem",
+		ResetOnSpawn = false,
+		DisplayOrder = 20,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	})
+
+	local panel = create("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(WIDTH, HEIGHT),
+		BackgroundColor3 = BACKGROUND,
+		BorderSizePixel = 0,
+		Active = true,
+	}, keyGui)
+	round(panel, 14)
+	outline(panel)
+
+	local scale = create("UIScale", {}, panel)
+	local targetScale = 1
+
+	local header = create("Frame", {
+		Size = UDim2.new(1, 0, 0, 86),
+		BackgroundTransparency = 1,
+		Active = true,
+	}, panel)
+
+	text(header, {
+		Position = UDim2.fromOffset(50, 22),
+		Size = UDim2.new(1, -100, 0, 30),
+		Text = Title,
+		TextSize = 28,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	}, Enum.FontWeight.Heavy)
+
+	text(header, {
+		Position = UDim2.fromOffset(50, 56),
+		Size = UDim2.new(1, -100, 0, 16),
+		Text = Subtitle,
+		TextSize = 11,
+		TextColor3 = MUTED,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	}, Enum.FontWeight.SemiBold)
+
+	local closeButton = create("TextButton", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -16, 0, 16),
+		Size = UDim2.fromOffset(32, 32),
+		BackgroundColor3 = SURFACE,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		FontFace = Font.new(FONT, Enum.FontWeight.Medium),
+		Text = "X",
+		TextSize = 13,
+		TextColor3 = MUTED,
+	}, panel)
+	round(closeButton, 8)
+	hover(closeButton, SURFACE, SURFACE_HOVER)
+
+	local divider = create("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 90),
+		Size = UDim2.new(1, -44, 0, 2),
+		BackgroundColor3 = ACCENT,
+		BorderSizePixel = 0,
+	}, panel)
+	create("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.5, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, divider)
+
+	text(panel, {
+		Position = UDim2.fromOffset(22, 106),
+		Size = UDim2.new(1, -44, 0, 20),
+		Text = "Get your key in our Discord server",
+		TextSize = 15,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	}, Enum.FontWeight.SemiBold)
+
+	text(panel, {
+		Position = UDim2.fromOffset(22, 128),
+		Size = UDim2.new(1, -44, 0, 18),
+		Text = "Join the server, copy the key and paste it below.",
+		TextSize = 12,
+		TextColor3 = MUTED,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+
+	local keyBox = create("TextBox", {
+		Position = UDim2.fromOffset(22, 158),
+		Size = UDim2.new(1, -44, 0, 46),
+		BackgroundColor3 = SURFACE,
+		BorderSizePixel = 0,
+		ClearTextOnFocus = false,
+		FontFace = Font.new(FONT),
+		PlaceholderText = "Paste your key here",
+		PlaceholderColor3 = MUTED,
+		Text = "",
+		TextSize = 14,
+		TextColor3 = TEXT,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		ClipsDescendants = true,
+	}, panel)
+	round(keyBox, 10)
+	create("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }, keyBox)
+	local keyStroke = outline(keyBox)
+	keyBox.Focused:Connect(function()
+		tween(keyStroke, TWEEN_KEY_HOVER, { Color = ACCENT })
+	end)
+	keyBox.FocusLost:Connect(function()
+		tween(keyStroke, TWEEN_KEY_HOVER, { Color = BORDER })
+	end)
+
+	local verifyButton = create("TextButton", {
+		Position = UDim2.fromOffset(22, 214),
+		Size = UDim2.new(1, -44, 0, 46),
+		BackgroundColor3 = ACCENT,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		FontFace = Font.new(FONT, Enum.FontWeight.SemiBold),
+		Text = "Verify Key",
+		TextSize = 15,
+		TextColor3 = Color3.new(1, 1, 1),
+	}, panel)
+	round(verifyButton, 10)
+	hover(verifyButton, ACCENT, ACCENT_HOVER)
+
+	local discordButton = create("TextButton", {
+		Position = UDim2.fromOffset(22, 272),
+		Size = UDim2.new(1, -44, 0, 68),
+		BackgroundColor3 = SURFACE,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+	}, panel)
+	round(discordButton, 11)
+	outline(discordButton)
+	hover(discordButton, SURFACE, SURFACE_HOVER)
+	discordIcon(discordButton, UDim2.new(0, 34, 0.5, 0), 38)
+	text(discordButton, {
+		Position = UDim2.fromOffset(64, 15),
+		Size = UDim2.new(1, -124, 0, 18),
+		Text = "Join our Discord",
+	}, Enum.FontWeight.SemiBold)
+	text(discordButton, {
+		Position = UDim2.fromOffset(64, 35),
+		Size = UDim2.new(1, -124, 0, 16),
+		Text = (string.gsub(DiscordLink, "^https://", "")),
+		TextSize = 12,
+		TextColor3 = MUTED,
+	})
+	local copyTag = text(discordButton, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(50, 26),
+		BackgroundTransparency = 0,
+		BackgroundColor3 = ACCENT,
+		Text = "Copy",
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	}, Enum.FontWeight.SemiBold)
+	round(copyTag, 6)
+
+	local status = text(panel, {
+		Position = UDim2.fromOffset(22, 350),
+		Size = UDim2.new(1, -44, 0, 20),
+		Text = "",
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+
+	local function setStatus(message, color)
+		status.Text = message
+		status.TextColor3 = color
+	end
+
+	local dragInput, dragStart, startPosition = nil, nil, nil
+	local dragConnections = {}
+	header.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput, dragStart, startPosition = input, input.Position, panel.Position
+		end
+	end)
+	table.insert(dragConnections, UserInputService.InputChanged:Connect(function(input)
+		if not dragInput then
+			return
+		end
+		if input == dragInput or (dragInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement) then
+			local delta = input.Position - dragStart
+			panel.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X, startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
+		end
+	end))
+	table.insert(dragConnections, UserInputService.InputEnded:Connect(function(input)
+		if input == dragInput or (dragInput and input.UserInputType == Enum.UserInputType.MouseButton1) then
+			dragInput = nil
+		end
+	end))
+
+	local function closeKeyGui()
+		for _, connection in ipairs(dragConnections) do
+			pcall(function()
+				connection:Disconnect()
+			end)
+		end
+		tableClear(dragConnections)
+		if keyGui and keyGui.Parent then
+			pcall(function()
+				keyGui:Destroy()
+			end)
+		end
+		keyEnv.LooprixKeyClose = nil
+	end
+
+	local function fitScreen()
+		local screen = keyGui.AbsoluteSize
+		if screen.X > 0 and screen.Y > 0 then
+			targetScale = math.min(1, (screen.X - 24) / WIDTH, (screen.Y - 24) / HEIGHT)
+			scale.Scale = targetScale
+		end
+	end
+
+	local function isValidKey(key)
+		return table.find(Keys, key) ~= nil
+	end
+
+	local busy = false
+	local function submit()
+		if busy then
+			return
+		end
+		local key = string.match(keyBox.Text, "^%s*(.-)%s*$")
+		if key == "" then
+			setStatus("Enter a key first", ERROR)
+			return
+		end
+		if not isValidKey(key) then
+			setStatus("Invalid key", ERROR)
+			return
+		end
+		busy = true
+		setStatus("Key accepted, loading...", SUCCESS)
+		if type(writefile) == "function" then
+			pcall(writefile, SaveFile, key)
+		end
+		local ok = true
+		if onSuccess then
+			ok = pcall(onSuccess, key)
+		end
+		if ok then
+			closeKeyGui()
+		else
+			busy = false
+			setStatus("Load failed, check console", ERROR)
+		end
+	end
+
+	verifyButton.Activated:Connect(submit)
+	keyBox.FocusLost:Connect(function(enterPressed)
+		if enterPressed then
+			submit()
+		end
+	end)
+
+	discordButton.Activated:Connect(function()
+		if copyToClipboard(DiscordLink) then
+			setStatus("Discord link copied", SUCCESS)
+		else
+			setStatus("Clipboard is not supported", ERROR)
+		end
+	end)
+
+	closeButton.Activated:Connect(closeKeyGui)
+
+	local function readSavedKey()
+		if not (type(isfile) == "function" and type(readfile) == "function") then
+			return nil
+		end
+		local ok, saved = pcall(function()
+			return isfile(SaveFile) and readfile(SaveFile) or nil
+		end)
+		if ok and type(saved) == "string" then
+			return string.match(saved, "^%s*(.-)%s*$")
+		end
+		return nil
+	end
+
+	local function showKeyGui()
+		keyGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)
+		local lp = Players.LocalPlayer
+		if not lp then
+			Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+			lp = Players.LocalPlayer
+		end
+		mountGui(keyGui, lp:WaitForChild("PlayerGui"))
+		keyEnv.LooprixKeyClose = closeKeyGui
+		fitScreen()
+		scale.Scale = targetScale * 0.92
+		tween(scale, TWEEN_KEY_POP, { Scale = targetScale })
+		taskLib.spawn(loadIcons)
+	end
+
+	local savedKey = readSavedKey()
+	if savedKey and isValidKey(savedKey) then
+		local ok = true
+		if onSuccess then
+			ok = pcall(onSuccess, savedKey)
+		end
+		if ok then
+			closeKeyGui()
+		else
+			keyBox.Text = savedKey
+			showKeyGui()
+			setStatus("Load failed, check console", ERROR)
+		end
+	else
+		showKeyGui()
+	end
+
+	return {
+		Gui = keyGui,
+		Close = closeKeyGui,
+	}
+end
+
+function LooprixUI:Destroy()
+	if not self.Alive then
+		return
+	end
+	self.Alive = false
+	for _, c in ipairs(self.Connections) do
+		pcall(function()
+			c:Disconnect()
+		end)
+	end
+	tableClear(self.Connections)
+	self.State.keybindListening = false
+	self.State.dragging = false
+	self.State.dragInput = nil
+	self.State.toastCount = 0
+	if self.ToastGui then
+		pcall(function()
+			self.ToastGui:Destroy()
+		end)
+		self.ToastGui, self.ToastHolder = nil, nil
+	end
+	tableClear(self.ThemeBindings)
+	tableClear(self.ThemeRefreshers)
+	tableClear(self.ToggleHandles)
+	tableClear(self.SliderHandles)
+	tableClear(self.DropdownHandles)
+	if self.Gui then
+		pcall(function()
+			self.Gui:Destroy()
+		end)
+	end
+	if type(self.OnDestroy) == "function" then
+		pcall(self.OnDestroy)
+	end
+end
+
+return LooprixUI
