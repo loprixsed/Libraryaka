@@ -414,21 +414,30 @@ local function newIcon(parent, icon, size, position, color)
 	}, parent)
 end
 
+local function sampleGradient(colors, t)
+	local scaled = (t % 1) * #colors
+	local index = math.floor(scaled)
+	local a = colors[index + 1]
+	local b = colors[(index + 1) % #colors + 1]
+	return a:Lerp(b, scaled - index)
+end
+
 local function newInfinity(parent, width, dotSize, count, color, zindex)
 	local holder = newInstance("Frame", {
 		Size = UDim2.fromOffset(width, floor(width * 0.42)),
 		BackgroundTransparency = 1,
 		ZIndex = zindex,
 	}, parent)
-	local dots = {}
+	local dots, points = {}, {}
 	for index = 1, count do
 		local t = (index - 1) / count * math.pi * 2
 		local d = 1 + math.sin(t) ^ 2
-		local x = math.cos(t) / d
-		local y = math.sin(t) * math.cos(t) / d
+		local x = math.cos(t) / d * width * 0.47
+		local y = math.sin(t) * math.cos(t) / d * width * 0.52
+		points[index] = Vector2.new(x, y)
 		local dot = newInstance("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, x * width * 0.47, 0.5, y * width * 0.52),
+			Position = UDim2.new(0.5, x, 0.5, y),
 			Size = UDim2.fromOffset(dotSize, dotSize),
 			BackgroundColor3 = color,
 			BorderSizePixel = 0,
@@ -437,16 +446,24 @@ local function newInfinity(parent, width, dotSize, count, color, zindex)
 		makeCorner(dot, dotSize)
 		dots[index] = dot
 	end
-	local function animate(clock, accent)
+	local function animate(clock, colors)
 		local head = (clock * 0.55) % 1
 		for index, dot in ipairs(dots) do
 			local trail = (head - index / count) % 1
 			local glow = math.max(0, 1 - trail * 2.6)
-			dot.BackgroundColor3 = accent:Lerp(Color3.new(1, 1, 1), glow * 0.85)
-			dot.BackgroundTransparency = 0.45 * (1 - glow)
+			dot.BackgroundColor3 = sampleGradient(colors, index / count - clock * 0.35):Lerp(Color3.new(1, 1, 1), glow * 0.6)
+			dot.BackgroundTransparency = 0.3 * (1 - glow)
 		end
 	end
-	return holder, animate, dots
+	local function pose(angle)
+		local radians = math.rad(angle)
+		local cos, sin = math.cos(radians), math.sin(radians)
+		for index, dot in ipairs(dots) do
+			local point = points[index]
+			dot.Position = UDim2.new(0.5, point.X * cos - point.Y * sin, 0.5, point.X * sin + point.Y * cos)
+		end
+	end
+	return holder, animate, dots, pose
 end
 
 function LooprixUI.new(options)
@@ -636,7 +653,7 @@ function LooprixUI.new(options)
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		ClipsDescendants = true,
-		ZIndex = 20,
+		ZIndex = 0,
 	}, UI.window)
 	makeCorner(UI.snowLayer, 12)
 	self.SnowTexture = formatAssetThumb(options.SnowflakeId or SNOWFLAKE_ASSET_ID)
@@ -1439,10 +1456,11 @@ function LooprixUI.new(options)
 		if now - (state.lastLogoTick or 0) >= 1 / 30 then
 			state.lastLogoTick = now
 			if UI.window.Visible and not state.minimized then
-				UI.animateBrand(now, self.Theme.Accent)
+				UI.animateBrand(now, self:_gradientColors())
+				UI.headerGradient.Offset = Vector2.new(math.sin(now * 1.6) * 0.6, 0)
 			end
 			if UI.float.Visible then
-				UI.animateFloat(now, self.Theme.Accent)
+				UI.animateFloat(now, self:_gradientColors())
 			end
 		end
 		if now - state.lastWatermarkTick >= 0.25 then
@@ -1677,6 +1695,11 @@ function LooprixUI:_popWindow()
 	end)
 end
 
+function LooprixUI:_gradientColors()
+	local gradient = THEMES[self.UiState.ThemeName].gradient
+	return { self.Theme.Accent, gradient[2], gradient[3] }
+end
+
 function LooprixUI:_playWhoosh()
 	for _, sound in ipairs(self.WhooshSounds or {}) do
 		if sound.IsLoaded and sound.TimeLength > 0 then
@@ -1720,37 +1743,43 @@ function LooprixUI:_playIntro()
 				BackgroundTransparency = 1,
 			}, intro)
 
-			local eight = newInstance("TextLabel", {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 0, 0, 56),
-				Size = UDim2.fromOffset(110, 110),
-				BackgroundTransparency = 1,
-				Text = "8",
-				Font = Enum.Font.GothamBold,
-				TextSize = 100,
-				TextColor3 = accent,
-				TextTransparency = 1,
-			}, stage)
-			TweenService:Create(eight, TweenInfo.new(0.3), { TextTransparency = 0 }):Play()
-			taskLib.wait(0.55)
-			TweenService:Create(eight, TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.InOut), { Rotation = 90 }):Play()
-			taskLib.wait(0.65)
-
-			local logo, animate, dots = newInfinity(stage, 170, 9, 90, accent, 2)
+			local colors = self:_gradientColors()
+			local logo, animate, dots, pose = newInfinity(stage, 170, 10, 96, accent, 2)
 			logo.AnchorPoint = Vector2.new(0.5, 0.5)
 			logo.Position = UDim2.new(0.5, 0, 0, 56)
-			for _, dot in ipairs(dots) do
+			pose(90)
+			for index, dot in ipairs(dots) do
+				dot.BackgroundColor3 = sampleGradient(colors, index / #dots)
 				dot.BackgroundTransparency = 1
 			end
-			TweenService:Create(eight, TweenInfo.new(0.25), { TextTransparency = 1 }):Play()
 
+			local drawStart = os.clock()
+			local shown = 0
+			while shown < #dots and self.Alive do
+				local target = math.min(#dots, math.ceil((os.clock() - drawStart) / 0.7 * #dots))
+				for index = shown + 1, target do
+					dots[index].BackgroundTransparency = 0
+				end
+				shown = target
+				taskLib.wait()
+			end
+
+			local letters = {}
 			local running = true
+			local turnStart = os.clock() + 0.3
 			taskLib.spawn(function()
 				while running and self.Alive and logo.Parent do
-					animate(os.clock(), accent)
-					taskLib.wait(1 / 30)
+					local now = os.clock()
+					local alpha = clamp((now - turnStart) / 0.7, 0, 1)
+					pose(90 * (1 - TweenService:GetValue(alpha, Enum.EasingStyle.Back, Enum.EasingDirection.InOut)))
+					animate(now, colors)
+					for index, letter in ipairs(letters) do
+						letter.TextColor3 = sampleGradient(colors, index / 11 - now * 0.5)
+					end
+					taskLib.wait(1 / 60)
 				end
 			end)
+			taskLib.wait(1.05)
 
 			local text = "Looprix Hub"
 			local widths = { L = 19, o = 19, p = 19, r = 13, i = 9, x = 18, [" "] = 10, H = 23, u = 19, b = 19 }
@@ -1770,9 +1799,10 @@ function LooprixUI:_playIntro()
 					Text = char,
 					Font = Enum.Font.GothamBold,
 					TextSize = 32,
-					TextColor3 = self.Theme.Text,
+					TextColor3 = sampleGradient(colors, index / 11),
 					TextTransparency = 1,
 				}, stage)
+				table.insert(letters, letter)
 				cursor = cursor + width
 				TweenService:Create(letter, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 					Position = UDim2.new(0.5, cursor - width / 2, 0, 128),
