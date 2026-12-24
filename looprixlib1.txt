@@ -1041,8 +1041,8 @@ function LooprixUI.new(options)
 	end)
 
 	UI.statusBar = newInstance("Frame", {
-		Position = UDim2.new(0, 0, 1, -28),
-		Size = UDim2.fromOffset(148, 28),
+		Position = UDim2.new(0, 0, 1, -90),
+		Size = UDim2.fromOffset(156, 90),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 	}, UI.window)
@@ -1055,8 +1055,8 @@ function LooprixUI.new(options)
 	statusTop.Visible = false
 
 	UI.statusLabel = newInstance("TextLabel", {
-		Position = UDim2.fromOffset(12, 0),
-		Size = UDim2.new(1, -18, 1, 0),
+		Position = UDim2.new(0, 12, 1, -25),
+		Size = UDim2.new(1, -18, 0, 20),
 		BackgroundTransparency = 1,
 		Text = "",
 		Font = Enum.Font.GothamMedium,
@@ -1069,52 +1069,39 @@ function LooprixUI.new(options)
 
 	UI.gameCard = newInstance("Frame", {
 		Name = "GameCard",
-		Visible = false,
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -10, 0.5, 0),
-		Size = UDim2.fromOffset(0, 26),
-		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundColor3 = Theme.Background,
+		Position = UDim2.fromOffset(8, 0),
+		Size = UDim2.new(1, -16, 0, 60),
+		BackgroundColor3 = Theme.Surface,
 		BorderSizePixel = 0,
 	}, UI.statusBar)
-	makeCorner(UI.gameCard, 6)
+	makeCorner(UI.gameCard, 9)
 	themeBind(makeStroke(UI.gameCard, Theme.Border), "Color", "Border")
-	themeBind(UI.gameCard, "BackgroundColor3", "Background")
-	newInstance("UIPadding", {
-		PaddingLeft = UDim.new(0, 5),
-		PaddingRight = UDim.new(0, 9),
-		PaddingTop = UDim.new(0, 2),
-		PaddingBottom = UDim.new(0, 2),
-	}, UI.gameCard)
-	newInstance("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		Padding = UDim.new(0, 6),
-	}, UI.gameCard)
+	themeBind(UI.gameCard, "BackgroundColor3", "Surface")
 
 	UI.gameIcon = newInstance("ImageLabel", {
-		Size = UDim2.fromOffset(20, 20),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 7, 0.5, 0),
+		Size = UDim2.fromOffset(46, 46),
 		BackgroundColor3 = Theme.Track,
 		BorderSizePixel = 0,
-		ScaleType = Enum.ScaleType.Fit,
+		ScaleType = Enum.ScaleType.Crop,
 		Image = initIcon,
-		LayoutOrder = 1,
 	}, UI.gameCard)
-	makeCorner(UI.gameIcon, 5)
-	themeBind(makeStroke(UI.gameIcon, Theme.Border), "Color", "Border")
+	makeCorner(UI.gameIcon, 8)
+	themeBind(makeStroke(UI.gameIcon, Theme.Accent), "Color", "Accent")
 	themeBind(UI.gameIcon, "BackgroundColor3", "Track")
 
 	UI.gameName = newInstance("TextLabel", {
-		Size = UDim2.fromOffset(0, 20),
-		AutomaticSize = Enum.AutomaticSize.X,
+		Position = UDim2.fromOffset(60, 6),
+		Size = UDim2.new(1, -65, 1, -12),
 		BackgroundTransparency = 1,
 		Text = self.GameName,
-		Font = Enum.Font.GothamMedium,
-		TextSize = 12,
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
 		TextColor3 = Theme.Text,
+		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		LayoutOrder = 2,
 	}, UI.gameCard)
 	themeBind(UI.gameName, "TextColor3", "Text")
 
@@ -1671,8 +1658,8 @@ function LooprixUI:_layout()
 	UI.pageTitle.Size = UDim2.new(1, -(side + 14 + searchWidth + 124), 1, 0)
 	UI.searchHolder.Size = UDim2.fromOffset(searchWidth, 30)
 	UI.tabsBar.Position = UDim2.fromOffset(8, 56)
-	UI.tabsBar.Size = UDim2.new(0, side - 14, 1, -88)
-	UI.statusBar.Size = UDim2.fromOffset(side, 28)
+	UI.tabsBar.Size = UDim2.new(0, side - 14, 1, -150)
+	UI.statusBar.Size = UDim2.fromOffset(side, 90)
 	UI.sideLine.Position = UDim2.fromOffset(side, 10)
 	UI.sideLine.Size = UDim2.new(0, 1, 1, -20)
 	UI.subBar.Visible = hasSub and not self.State.minimized
@@ -1888,7 +1875,7 @@ function LooprixUI:_buildParticles()
 			obj = newInstance("Frame", {
 				Size = UDim2.fromOffset(size, floor(size * 0.65)),
 				BackgroundColor3 = Color3.fromRGB(255, rng:NextInteger(170, 215), rng:NextInteger(200, 230)),
-				BackgroundTransparency = rng:NextNumber(0.2, 0.55),
+				BackgroundTransparency = rng:NextNumber(0.5, 0.75),
 				BorderSizePixel = 0,
 			})
 			makeCorner(obj, size)
@@ -1898,7 +1885,7 @@ function LooprixUI:_buildParticles()
 			obj = newInstance("TextLabel", {
 				Text = "🦇",
 				TextSize = size,
-				TextTransparency = rng:NextNumber(0.3, 0.6),
+				TextTransparency = rng:NextNumber(0.55, 0.75),
 				Size = UDim2.fromOffset(size + 4, size + 4),
 			})
 			speedY = rng:NextNumber(8, 18)
@@ -1907,12 +1894,12 @@ function LooprixUI:_buildParticles()
 			obj = newInstance("Frame", {
 				Size = UDim2.fromOffset(size, size),
 				BackgroundColor3 = kind == "embers" and Color3.fromRGB(255, rng:NextInteger(60, 150), 20) or self.Theme.Accent,
-				BackgroundTransparency = kind == "embers" and rng:NextNumber(0.1, 0.5) or 0.9,
+				BackgroundTransparency = kind == "embers" and rng:NextNumber(0.45, 0.7) or 0.93,
 				BorderSizePixel = 0,
 			})
 			makeCorner(obj, size)
 			if kind == "bubbles" then
-				newInstance("UIStroke", { Color = self.Theme.Accent, Transparency = 0.55 }, obj)
+				newInstance("UIStroke", { Color = self.Theme.Accent, Transparency = 0.72 }, obj)
 			end
 			speedY = -speedY
 		end
@@ -2056,7 +2043,7 @@ function LooprixUI:_buildToxic(window)
 		table.insert(animators, function(clock)
 			local phase = (clock * speed + index / 7) % 1
 			bubble.Position = UDim2.new(1, 2 + offset + math.sin(clock * 3 + index) * 4, 1, -44 - 62 * phase)
-			bubble.BackgroundTransparency = 0.15 + 0.85 * phase
+			bubble.BackgroundTransparency = 0.45 + 0.55 * phase
 		end)
 	end
 
