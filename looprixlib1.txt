@@ -4733,6 +4733,28 @@ function LooprixUI:AddCardText(card, text, position, size, role, textSize, bold)
 	return label
 end
 
+function LooprixUI:LoadGameIcon(image, placeId, universeId)
+	taskLib.spawn(function()
+		for attempt = 1, 3 do
+			local ok, info = pcall(function()
+				return MarketplaceService:GetProductInfo(placeId)
+			end)
+			if not self.Alive or not image.Parent then
+				return
+			end
+			local iconId = ok and type(info) == "table" and normalizeAssetId(info.IconImageAssetId)
+			if iconId then
+				image.Image = "rbxthumb://type=Asset&id=" .. tostring(iconId) .. "&w=420&h=420"
+				return
+			end
+			taskLib.wait(attempt)
+		end
+		if universeId and self.Alive and image.Parent then
+			image.Image = "rbxthumb://type=GameIcon&id=" .. tostring(universeId) .. "&w=150&h=150"
+		end
+	end)
+end
+
 function LooprixUI:AddGameCard(content, supportedNames)
 	local card = self:AddCardFrame(content, 228)
 	local banner = newInstance("ImageLabel", {
@@ -4741,8 +4763,9 @@ function LooprixUI:AddGameCard(content, supportedNames)
 		BackgroundColor3 = self.Theme.Track,
 		BorderSizePixel = 0,
 		ScaleType = Enum.ScaleType.Fit,
-		Image = formatGameIcon(game.GameId),
+		Image = "",
 	}, card)
+	self:LoadGameIcon(banner, game.PlaceId, game.GameId)
 	makeCorner(banner, 8)
 	self._themeBind(banner, "BackgroundColor3", "Track")
 	local name = self:AddCardText(card, "Loading...", UDim2.fromOffset(10, 154), UDim2.new(1, -20, 0, 20), "Text", 13, true)
@@ -4790,10 +4813,16 @@ function LooprixUI:AddScriptCard(content, entry, onExecute)
 		BackgroundColor3 = self.Theme.Track,
 		BorderSizePixel = 0,
 		ScaleType = Enum.ScaleType.Crop,
-		Image = universe and formatGameIcon(universe) or iconUrl("star"),
+		Image = "",
 	}, top)
 	makeCorner(icon, 8)
 	self._themeBind(icon, "BackgroundColor3", "Track")
+	local placeId = entry.PlaceId or (supported and game.PlaceId) or nil
+	if placeId then
+		self:LoadGameIcon(icon, placeId, universe)
+	else
+		icon.Image = iconUrl("star")
+	end
 	self:AddCardText(top, entry.Name, UDim2.fromOffset(66, 2), UDim2.new(1, -66, 0, 18), "Text", 13, true)
 	self:AddCardText(top, entry.Description or "", UDim2.fromOffset(66, 21), UDim2.new(1, -66, 0, 22), "TextDim", 10, false)
 	local status = self:AddCardText(top, supported and "SUPPORTED" or "NOT DETECTED", UDim2.fromOffset(66, 44), UDim2.new(1, -66, 0, 13), supported and "Accent" or "TextDim", 10, true)
