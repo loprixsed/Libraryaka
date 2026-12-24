@@ -4692,4 +4692,284 @@ function LooprixUI:Destroy()
 	end
 end
 
+function LooprixUI:IsSupported(entry)
+	local ids = entry.Ids or {}
+	if table.find(ids, game.GameId) or table.find(ids, game.PlaceId) then
+		return true
+	end
+	if type(entry.Detect) == "function" then
+		local ok, result = pcall(entry.Detect)
+		return ok and result == true
+	end
+	return false
+end
+
+function LooprixUI:AddCardFrame(content, height)
+	local card = newInstance("Frame", {
+		Size = UDim2.new(1, 0, 0, height),
+		BackgroundColor3 = self.Theme.Background,
+		BorderSizePixel = 0,
+		LayoutOrder = self._nextOrder(),
+	}, content)
+	makeCorner(card, 9)
+	self._themeBind(card, "BackgroundColor3", "Background")
+	self._themeBind(makeStroke(card, self.Theme.Border), "Color", "Border")
+	return card
+end
+
+function LooprixUI:AddCardText(card, text, position, size, role, textSize, bold)
+	local label = newInstance("TextLabel", {
+		Position = position,
+		Size = size,
+		BackgroundTransparency = 1,
+		Text = text,
+		Font = bold and Enum.Font.GothamBold or Enum.Font.GothamMedium,
+		TextSize = textSize,
+		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, card)
+	self._themeBind(label, "TextColor3", role)
+	return label
+end
+
+function LooprixUI:AddGameCard(content, supportedNames)
+	local card = self:AddCardFrame(content, 228)
+	local banner = newInstance("ImageLabel", {
+		Position = UDim2.fromOffset(8, 8),
+		Size = UDim2.new(1, -16, 0, 140),
+		BackgroundColor3 = self.Theme.Track,
+		BorderSizePixel = 0,
+		ScaleType = Enum.ScaleType.Fit,
+		Image = formatGameIcon(game.GameId),
+	}, card)
+	makeCorner(banner, 8)
+	self._themeBind(banner, "BackgroundColor3", "Track")
+	local name = self:AddCardText(card, "Loading...", UDim2.fromOffset(10, 154), UDim2.new(1, -20, 0, 20), "Text", 13, true)
+	self:AddCardText(card, "PlaceId " .. game.PlaceId .. "  |  GameId " .. game.GameId, UDim2.fromOffset(10, 176), UDim2.new(1, -20, 0, 14), "TextDim", 10, false)
+	local supported = #supportedNames > 0
+	self:AddCardText(
+		card,
+		supported and ("Supported: " .. table.concat(supportedNames, ", ")) or "Not in the supported list, execution still works",
+		UDim2.fromOffset(10, 192),
+		UDim2.new(1, -20, 0, 30),
+		supported and "Accent" or "TextDim",
+		11,
+		true
+	)
+	taskLib.spawn(function()
+		local ok, info = pcall(function()
+			return MarketplaceService:GetProductInfo(game.PlaceId)
+		end)
+		if self.Alive and name.Parent then
+			name.Text = ok and info.Name or "Unknown game"
+		end
+	end)
+	return card
+end
+
+function LooprixUI:AddScriptCard(content, entry, onExecute)
+	local supported = self:IsSupported(entry)
+	local card = self:AddCardFrame(content, 0)
+	card.AutomaticSize = Enum.AutomaticSize.Y
+	newInstance("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }, card)
+	newInstance("UIPadding", {
+		PaddingTop = UDim.new(0, 8),
+		PaddingBottom = UDim.new(0, 8),
+		PaddingLeft = UDim.new(0, 8),
+		PaddingRight = UDim.new(0, 8),
+	}, card)
+	local top = newInstance("Frame", {
+		Size = UDim2.new(1, 0, 0, 58),
+		BackgroundTransparency = 1,
+		LayoutOrder = self._nextOrder(),
+	}, card)
+	local universe = entry.UniverseId or (supported and game.GameId) or nil
+	local icon = newInstance("ImageLabel", {
+		Size = UDim2.fromOffset(58, 58),
+		BackgroundColor3 = self.Theme.Track,
+		BorderSizePixel = 0,
+		ScaleType = Enum.ScaleType.Crop,
+		Image = universe and formatGameIcon(universe) or iconUrl("star"),
+	}, top)
+	makeCorner(icon, 8)
+	self._themeBind(icon, "BackgroundColor3", "Track")
+	self:AddCardText(top, entry.Name, UDim2.fromOffset(66, 2), UDim2.new(1, -66, 0, 18), "Text", 13, true)
+	self:AddCardText(top, entry.Description or "", UDim2.fromOffset(66, 21), UDim2.new(1, -66, 0, 22), "TextDim", 10, false)
+	local status = self:AddCardText(top, supported and "SUPPORTED" or "NOT DETECTED", UDim2.fromOffset(66, 44), UDim2.new(1, -66, 0, 13), supported and "Accent" or "TextDim", 10, true)
+	self:AddToggle(card, "Select", "Select_" .. entry.Name, function() end)
+	self:AddButton(card, "Execute", function()
+		onExecute(entry)
+	end)
+	self:_register(card, entry.Name, content)
+	return {
+		frame = card,
+		SetStatus = function(text)
+			if status.Parent then
+				status.Text = text
+			end
+		end,
+	}
+end
+
+function LooprixUI:FetchScript(entry)
+	if type(entry.Url) ~= "string" or entry.Url == "" then
+		return nil, "No link set"
+	end
+	local ok, result = pcall(function()
+		return game:HttpGet(entry.Url)
+	end)
+	if ok then
+		return result
+	end
+	return nil, "Download failed"
+end
+
+function LooprixUI:CreateLoader(config)
+	local environment = (type(getgenv) == "function" and getgenv()) or _G
+	if type(environment.LooprixLoaderStop) == "function" then
+		pcall(environment.LooprixLoaderStop)
+	end
+
+	local window = LooprixUI.new({
+		Title = config.Title or "LOOPRIX",
+		Subtitle = config.Subtitle or "Loader",
+		ThemeName = config.ThemeName or "Christmas",
+		MenuKey = config.MenuKey or Enum.KeyCode.RightControl,
+		ConfigFolder = config.ConfigFolder or "LooprixLoader",
+		GuiName = "LooprixLoader",
+	})
+	environment.LooprixLoaderStop = function()
+		window:Destroy()
+	end
+
+	local scripts = config.Scripts or {}
+	local cards = {}
+	local busy = false
+
+	local function setStatus(entry, text)
+		if cards[entry] then
+			cards[entry].SetStatus(text)
+		end
+	end
+
+	local function run(list)
+		if busy or #list == 0 then
+			return
+		end
+		busy = true
+		taskLib.spawn(function()
+			local ready = {}
+			for _, entry in ipairs(list) do
+				setStatus(entry, "LOADING")
+				local code, problem = window:FetchScript(entry)
+				local chunk, compileError
+				if code then
+					chunk, compileError = loadstring(code, "=" .. entry.Name)
+				end
+				if chunk then
+					table.insert(ready, { name = entry.Name, chunk = chunk })
+				else
+					setStatus(entry, "ERROR")
+					window:Notify(entry.Name, problem or "Compile error, check console")
+					warn("[Looprix Loader] " .. entry.Name .. ": " .. tostring(problem or compileError))
+				end
+			end
+			if not window.Alive then
+				return
+			end
+			if #ready == 0 then
+				busy = false
+				return
+			end
+			window:Destroy()
+			for _, item in ipairs(ready) do
+				taskLib.spawn(function()
+					local ok, runtimeError = pcall(item.chunk)
+					if not ok then
+						warn("[Looprix Loader] " .. item.name .. ": " .. tostring(runtimeError))
+					end
+				end)
+			end
+		end)
+	end
+
+	local function execute(entry)
+		run({ entry })
+	end
+
+	local supportedNames = {}
+	for _, entry in ipairs(scripts) do
+		if window:IsSupported(entry) then
+			table.insert(supportedNames, entry.Name)
+		end
+	end
+
+	local home = window:AddTab("Home", nil, "home")
+	local scriptsTab = window:AddTab("Scripts", nil, "farming")
+
+	window:AddGameCard(window:AddSection(home.right, "Current game"), supportedNames)
+
+	local quick = window:AddSection(home.left, "Quick start")
+	window:AddButton(quick, "Execute supported", function()
+		local list = {}
+		for _, entry in ipairs(scripts) do
+			if window:IsSupported(entry) then
+				table.insert(list, entry)
+			end
+		end
+		if #list == 0 then
+			window:Notify("Loader", "No supported script for this game")
+			return
+		end
+		run(list)
+	end)
+	window:AddButton(quick, "Execute selected", function()
+		local list = {}
+		for _, entry in ipairs(scripts) do
+			if window.Settings["Select_" .. entry.Name] then
+				table.insert(list, entry)
+			end
+		end
+		if #list == 0 then
+			window:Notify("Loader", "Select at least one script")
+			return
+		end
+		run(list)
+	end)
+	window:AddButton(quick, "Execute all", function()
+		run(scripts)
+	end)
+
+	local custom = window:AddSection(home.left, "Custom script")
+	local box = window:AddInput(custom, "Raw script URL", "")
+	window:AddButton(custom, "Execute URL", function()
+		local url = string.match(box.Text, "^%s*(https?://%S+)%s*$")
+		if url then
+			execute({ Name = "Custom", Url = url })
+		else
+			window:Notify("Loader", "Enter a valid URL")
+		end
+	end)
+
+	local ordered = {}
+	for _, entry in ipairs(scripts) do
+		if window:IsSupported(entry) then
+			table.insert(ordered, entry)
+		end
+	end
+	for _, entry in ipairs(scripts) do
+		if not window:IsSupported(entry) then
+			table.insert(ordered, entry)
+		end
+	end
+	for index, entry in ipairs(ordered) do
+		local column = index % 2 == 1 and scriptsTab.left or scriptsTab.right
+		cards[entry] = window:AddScriptCard(window:AddSection(column, entry.Name), entry, execute)
+	end
+
+	window:AddSettingsTab()
+	return window
+end
+
 return LooprixUI
