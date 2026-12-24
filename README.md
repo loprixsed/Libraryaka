@@ -1,6 +1,6 @@
 # Looprix UI
 
-Библиотека интерфейса для Roblox (Luau): окно с боковыми вкладками, 7 тем, звуки, уведомления и конфиги.
+Библиотека интерфейса для Roblox (Luau): интро ∞, боковое меню с иконками, подвкладки, поиск, 7 тем, звуки, уведомления и конфиги.
 
 ## Возможности
 
@@ -58,6 +58,25 @@ Window:AddSettingsTab()
 `AddSection(column, title)` возвращает контейнер, в который добавляются элементы.
 В левую колонку первой вкладки автоматически добавляется карточка Discord.
 
+## Категории, иконки, подвкладки
+
+```lua
+Window:AddCategory("Activities")
+local Farming = Window:AddTab("Farming", nil, "farming")
+
+local Field = Window:AddSubTab(Farming, "Field")
+local Tokens = Window:AddSubTab(Farming, "Tokens")
+
+local Setup = Window:AddSection(Field.left, "Field setup")
+Window:AddDropdown(Setup, { "Dandelion", "Sunflower" }, "Dandelion", function(field)
+    print(field)
+end, "Field", "Select Field")
+```
+
+Иконки: `home`, `farming`, `combat`, `quests`, `planters`, `toys`, `hive`, `ticket`, `stats`, `config`, `predictor`, `player`, `visuals`, `teleport`, `shop`, `misc`, `info`, `bell`, `check`, `star`. Можно передать и свой asset ID. Если иконку не указать, она подберётся по названию вкладки. ID иконок взяты из набора Lucide в библиотеке Fluent.
+
+Интро и плавающая кнопка отключаются опциями `Intro = false` и `FloatButton = false`. Звук интро: `SoundIds = { whoosh = 9126228631 }`. Подпись внизу меню: `Version = "1.0"`.
+
 ## Элементы
 
 | Метод | Что возвращает |
@@ -68,7 +87,7 @@ Window:AddSettingsTab()
 | `AddPair(section, textA, textB, callbackA, callbackB)` | контейнер и две кнопки |
 | `AddToggle(section, title, key, onChange, store)` | `set(value, fire)`, `get()` |
 | `AddSlider(section, id, title, default, min, max, step, decimals, onCommit)` | `set`, `get`, `setRange(min, max)` |
-| `AddDropdown(section, options, default, callback, id)` | `set`, `get`, `refresh(options)` |
+| `AddDropdown(section, options, default, callback, id, title)` | `set`, `get`, `refresh(options)` |
 | `AddMultiDropdown(section, title, options, defaults, callback, id)` | `set`, `get`, `refresh(options)` |
 | `AddInput(section, placeholder, default)` | TextBox |
 | `AddProgressBar(section, title, value)` | `set(0..1)`, `get()` |
@@ -97,7 +116,7 @@ Window:SetTheme("Nightmare")
 Window:SetAccentRGB(120, 200, 255)
 ```
 
-Тему также можно переключить кнопкой с её названием в шапке окна или в Settings.
+Тему также можно переключить кнопкой с палитрой в шапке окна или в Settings.
 
 | Тема | Декор | Частицы |
 | --- | --- | --- |

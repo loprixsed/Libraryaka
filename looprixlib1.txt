@@ -345,6 +345,110 @@ local function findPresetName(presets, r, g, b)
 	return "Custom"
 end
 
+local ICONS = {
+	home = 10723407389,
+	farming = 10734965572,
+	combat = 10734975692,
+	quests = 10709798443,
+	planters = 10723425539,
+	toys = 10709782497,
+	hive = 10723407092,
+	ticket = 10734983868,
+	stats = 10709770431,
+	config = 10734950309,
+	predictor = 10723376614,
+	player = 10747373176,
+	visuals = 10723346959,
+	teleport = 10734886202,
+	shop = 10734952479,
+	misc = 10734963400,
+	info = 10723415903,
+	search = 10734943674,
+	close = 10747384394,
+	minus = 10734896206,
+	chevron = 10709790948,
+	palette = 10734910430,
+	bell = 10709775704,
+	check = 10709790644,
+	star = 10734966248,
+}
+
+local ICON_KEYWORDS = {
+	{ "home", "home" }, { "main", "home" }, { "farm", "farming" }, { "combat", "combat" }, { "fight", "combat" },
+	{ "quest", "quests" }, { "planter", "planters" }, { "toy", "toys" }, { "hive", "hive" }, { "rbc", "ticket" },
+	{ "predict", "predictor" }, { "stat", "stats" }, { "setting", "config" }, { "config", "config" },
+	{ "player", "player" }, { "visual", "visuals" }, { "esp", "visuals" }, { "teleport", "teleport" },
+	{ "shop", "shop" }, { "info", "info" }, { "credit", "info" },
+}
+
+local WHOOSH_SOUND_IDS = { 9126228631, 9120703361 }
+
+local function iconUrl(icon)
+	if type(icon) == "string" and ICONS[icon] then
+		return "rbxassetid://" .. tostring(ICONS[icon])
+	end
+	if type(icon) == "number" then
+		return "rbxassetid://" .. tostring(icon)
+	end
+	return type(icon) == "string" and icon or ""
+end
+
+local function iconForName(name)
+	local lower = string.lower(tostring(name))
+	for _, pair in ipairs(ICON_KEYWORDS) do
+		if string.find(lower, pair[1], 1, true) then
+			return pair[2]
+		end
+	end
+	return "star"
+end
+
+local function newIcon(parent, icon, size, position, color)
+	return newInstance("ImageLabel", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = position,
+		Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1,
+		Image = iconUrl(icon),
+		ImageColor3 = color,
+	}, parent)
+end
+
+local function newInfinity(parent, width, dotSize, count, color, zindex)
+	local holder = newInstance("Frame", {
+		Size = UDim2.fromOffset(width, floor(width * 0.42)),
+		BackgroundTransparency = 1,
+		ZIndex = zindex,
+	}, parent)
+	local dots = {}
+	for index = 1, count do
+		local t = (index - 1) / count * math.pi * 2
+		local d = 1 + math.sin(t) ^ 2
+		local x = math.cos(t) / d
+		local y = math.sin(t) * math.cos(t) / d
+		local dot = newInstance("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, x * width * 0.47, 0.5, y * width * 0.52),
+			Size = UDim2.fromOffset(dotSize, dotSize),
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			ZIndex = zindex,
+		}, holder)
+		makeCorner(dot, dotSize)
+		dots[index] = dot
+	end
+	local function animate(clock, accent)
+		local head = (clock * 0.55) % 1
+		for index, dot in ipairs(dots) do
+			local trail = (head - index / count) % 1
+			local glow = math.max(0, 1 - trail * 2.6)
+			dot.BackgroundColor3 = accent:Lerp(Color3.new(1, 1, 1), glow * 0.85)
+			dot.BackgroundTransparency = 0.45 * (1 - glow)
+		end
+	end
+	return holder, animate, dots
+end
+
 function LooprixUI.new(options)
 	options = options or {}
 
@@ -370,14 +474,14 @@ function LooprixUI.new(options)
 	local placeId = resolvePlaceId(options.GamePlaceId)
 	local universeId = resolveUniverseId(options.GameUniverseId)
 
-	local optSize = options.Size or UDim2.fromOffset(680, 488)
+	local optSize = options.Size or UDim2.fromOffset(720, 440)
 	local winW = math.max(tonumber(optSize.X.Offset) or 680, 420)
 	local winH = math.max(tonumber(optSize.Y.Offset) or 488, 300)
 	local winSize = UDim2.fromOffset(winW, winH)
 
 	local self = setmetatable({
 		Alive = true,
-		Title = options.Title or "LOOPRIX",
+		Title = options.Title or "Looprix Hub",
 		Subtitle = options.Subtitle or "ui library",
 		GameName = options.GameName or "Game",
 		GamePlaceId = placeId,
@@ -451,6 +555,10 @@ function LooprixUI.new(options)
 		Sounds = {},
 		SoundOverrides = options.SoundIds or {},
 		SoundFolder = nil,
+		FloatWanted = options.FloatButton ~= false,
+		SearchItems = {},
+		Sections = {},
+		Version = options.Version,
 		OnDestroy = options.OnDestroy,
 		ToastGui = nil,
 		ToastHolder = nil,
@@ -634,67 +742,100 @@ function LooprixUI.new(options)
 	local initIcon = getInitialIcon()
 	UI.gameIconBig = newInstance("ImageLabel", {
 		Name = "GameIcon",
-		Position = UDim2.fromOffset(12, 9),
-		Size = UDim2.fromOffset(34, 34),
-		BackgroundColor3 = Theme.Surface,
-		BorderSizePixel = 0,
-		ScaleType = Enum.ScaleType.Fit,
+		Size = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 1,
+		Visible = false,
 		Image = initIcon,
 	}, UI.titleBar)
-	makeCorner(UI.gameIconBig, 8)
-	themeBind(makeStroke(UI.gameIconBig, Theme.Accent), "Color", "Accent")
-	themeBind(UI.gameIconBig, "BackgroundColor3", "Surface")
+
+	local brandLogo, animateBrand = newInfinity(UI.titleBar, 34, 3, 44, Theme.Accent, 2)
+	brandLogo.AnchorPoint = Vector2.new(0, 0.5)
+	brandLogo.Position = UDim2.new(0, 10, 0.5, 0)
+	UI.animateBrand = animateBrand
 
 	UI.headerTitle = newInstance("TextLabel", {
-		Position = UDim2.fromOffset(56, 8),
-		Size = UDim2.new(1, -228, 0, 21),
+		Position = UDim2.fromOffset(49, 16),
+		Size = UDim2.fromOffset(96, 20),
 		BackgroundTransparency = 1,
 		Text = self.Title,
 		Font = Enum.Font.GothamBold,
-		TextSize = 17,
+		TextSize = 14,
+		TextScaled = true,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, UI.titleBar)
+	newInstance("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 9 }, UI.headerTitle)
+	themeBind(UI.headerTitle, "TextColor3", "Text")
+	UI.headerGradient = newInstance("UIGradient", { Color = themeSequence(themeName) }, UI.headerTitle)
+
+	UI.pageTitle = newInstance("TextLabel", {
+		BackgroundTransparency = 1,
+		Text = "",
+		Font = Enum.Font.GothamBold,
+		TextSize = 20,
 		TextColor3 = Theme.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	}, UI.titleBar)
-	themeBind(UI.headerTitle, "TextColor3", "Text")
-	UI.headerGradient = newInstance("UIGradient", { Color = themeSequence(themeName) }, UI.headerTitle)
+	themeBind(UI.pageTitle, "TextColor3", "Text")
 
 	UI.headerSub = newInstance("TextLabel", {
-		Position = UDim2.fromOffset(56, 29),
-		Size = UDim2.new(1, -228, 0, 16),
+		Size = UDim2.fromOffset(0, 0),
 		BackgroundTransparency = 1,
+		Visible = false,
 		Text = self.Subtitle,
+	}, UI.titleBar)
+
+	UI.searchHolder = newInstance("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -112, 0.5, 0),
+		BackgroundColor3 = Theme.Surface,
+		BorderSizePixel = 0,
+	}, UI.titleBar)
+	makeCorner(UI.searchHolder, 8)
+	themeBind(UI.searchHolder, "BackgroundColor3", "Surface")
+	local searchIcon = newIcon(UI.searchHolder, "search", 14, UDim2.new(0, 9, 0.5, 0), Theme.TextDim)
+	themeBind(searchIcon, "ImageColor3", "TextDim")
+	UI.searchBox = newInstance("TextBox", {
+		Position = UDim2.fromOffset(30, 0),
+		Size = UDim2.new(1, -36, 1, 0),
+		BackgroundTransparency = 1,
 		Font = Enum.Font.GothamMedium,
 		TextSize = 12,
-		TextColor3 = Theme.TextDim,
+		PlaceholderText = "Search settings",
+		PlaceholderColor3 = Theme.TextDim,
+		Text = "",
+		TextColor3 = Theme.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	}, UI.titleBar)
-	themeBind(UI.headerSub, "TextColor3", "TextDim")
+		ClearTextOnFocus = false,
+		ClipsDescendants = true,
+	}, UI.searchHolder)
+	themeBind(UI.searchBox, "TextColor3", "Text")
+	themeBind(UI.searchBox, "PlaceholderColor3", "TextDim")
+	connect(UI.searchBox:GetPropertyChangedSignal("Text"), function()
+		self:_applySearch()
+	end)
 
 	UI.christmasBadge = newInstance("TextButton", {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -82, 0.5, 0),
-		Size = UDim2.fromOffset(86, 28),
+		Position = UDim2.new(1, -76, 0.5, 0),
+		Size = UDim2.fromOffset(30, 30),
 		BackgroundColor3 = Theme.Surface,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
-		Text = themeName,
-		Font = Enum.Font.GothamMedium,
-		TextSize = 12,
-		TextColor3 = Theme.Accent,
+		Text = "",
 	}, UI.titleBar)
-	makeCorner(UI.christmasBadge, 6)
+	makeCorner(UI.christmasBadge, 8)
 	local badgeStroke = makeStroke(UI.christmasBadge, Theme.Border)
 	themeBind(UI.christmasBadge, "BackgroundColor3", "Surface")
+	local paletteIcon = newIcon(UI.christmasBadge, "palette", 15, UDim2.new(0, 7, 0.5, 0), Theme.Accent)
 
 	local function refreshDecor()
 		local name = self.UiState.ThemeName
 		local info = THEMES[name]
 		local shown = not self.State.minimized
 		local decor = shown and self.UiState.Decorations
-		UI.christmasBadge.Text = name
-		UI.christmasBadge.TextColor3 = self.Theme.Accent
+		paletteIcon.ImageColor3 = self.Theme.Accent
 		badgeStroke.Color = self.Theme.Border
 		UI.headerGradient.Color = themeSequence(name)
 		UI.snowLayer.Visible = shown and self.UiState.Particles
@@ -720,42 +861,38 @@ function LooprixUI.new(options)
 		self:SetTheme(THEME_ORDER[index % #THEME_ORDER + 1])
 	end)
 
-	local function headerButton(text, xOffset)
+	local function headerButton(icon, xOffset)
 		local b = newInstance("TextButton", {
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.new(1, xOffset, 0.5, 0),
-			Size = UDim2.fromOffset(28, 28),
+			Size = UDim2.fromOffset(30, 30),
 			BackgroundColor3 = Theme.Surface,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
-			Text = text,
-			Font = Enum.Font.GothamMedium,
-			TextSize = 14,
-			TextColor3 = Theme.TextDim,
+			Text = "",
 		}, UI.titleBar)
-		makeCorner(b, 6)
-		local s = makeStroke(b, Theme.Border)
+		makeCorner(b, 8)
+		local image = newIcon(b, icon, 15, UDim2.new(0, 7, 0.5, 0), Theme.TextDim)
 		themeBind(b, "BackgroundColor3", "Surface")
+		themeBind(image, "ImageColor3", "TextDim")
 		self:_bindSound(b)
 		connect(b.MouseEnter, function()
-			b.TextColor3 = self.Theme.Accent
+			image.ImageColor3 = self.Theme.Accent
 			b.BackgroundColor3 = self.Theme.SurfaceHover
-			s.Color = self.Theme.Accent
 		end)
 		connect(b.MouseLeave, function()
-			b.TextColor3 = self.Theme.TextDim
+			image.ImageColor3 = self.Theme.TextDim
 			b.BackgroundColor3 = self.Theme.Surface
-			s.Color = self.Theme.Border
 		end)
 		return b
 	end
 
-	UI.closeButton = headerButton("✕", -10)
-	UI.minimizeButton = headerButton("–", -44)
+	UI.closeButton = headerButton("close", -8)
+	UI.minimizeButton = headerButton("minus", -42)
 
 	UI.divider = newInstance("Frame", {
-		Position = UDim2.fromOffset(0, 52),
-		Size = UDim2.new(1, 0, 0, 2),
+		Position = UDim2.fromOffset(14, 0),
+		Size = UDim2.new(1, -28, 0, 2),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 	}, UI.window)
@@ -794,25 +931,115 @@ function LooprixUI.new(options)
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 	}, UI.window)
 	themeBind(UI.contentArea, "ScrollBarImageColor3", "Accent")
-	self:_layout()
 
-	UI.statusBar = newInstance("Frame", {
-		Position = UDim2.new(0, 0, 1, -34),
-		Size = UDim2.new(1, 0, 0, 34),
+	UI.subBar = newInstance("ScrollingFrame", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 0,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.X,
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		Visible = false,
+	}, UI.window)
+	newInstance("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 6),
+	}, UI.subBar)
+
+	UI.resize = newInstance("TextButton", {
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.fromScale(1, 1),
+		Size = UDim2.fromOffset(22, 22),
+		BackgroundTransparency = 1,
+		Text = "◢",
+		TextSize = 11,
+		TextTransparency = 0.4,
+		TextColor3 = Theme.TextDim,
+		ZIndex = 30,
+	}, UI.window)
+	themeBind(UI.resize, "TextColor3", "TextDim")
+	local resizeInput, resizeStart, resizeFrom = nil, nil, nil
+	connect(UI.resize.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			resizeInput, resizeStart, resizeFrom = input, input.Position, self._windowSize
+		end
+	end)
+	connect(UserInputService.InputChanged, function(input)
+		if resizeInput and (input == resizeInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
+			local delta = (input.Position - resizeStart) / math.max(UI.uiScale.Scale, 0.01)
+			self:SetWindowSize(resizeFrom.X.Offset + delta.X * 2, resizeFrom.Y.Offset + delta.Y * 2)
+		end
+	end)
+	connect(UserInputService.InputEnded, function(input)
+		if input == resizeInput or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			resizeInput = nil
+		end
+	end)
+
+	UI.float = newInstance("TextButton", {
+		Name = "FloatButton",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -46, 0.5, 0),
+		Size = UDim2.fromOffset(48, 48),
 		BackgroundColor3 = Theme.Surface,
 		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+		Visible = options.FloatButton ~= false,
+		ZIndex = 5,
+	}, gui)
+	makeCorner(UI.float, 12)
+	themeBind(UI.float, "BackgroundColor3", "Surface")
+	themeBind(makeStroke(UI.float, Theme.Border), "Color", "Border")
+	local floatLogo, animateFloat = newInfinity(UI.float, 34, 3, 40, Theme.Accent, 6)
+	floatLogo.AnchorPoint = Vector2.new(0.5, 0.5)
+	floatLogo.Position = UDim2.fromScale(0.5, 0.5)
+	UI.animateFloat = animateFloat
+	local floatInput, floatStart, floatFrom, floatMoved = nil, nil, nil, false
+	connect(UI.float.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			floatInput, floatStart, floatFrom, floatMoved = input, input.Position, UI.float.Position, false
+		end
+	end)
+	connect(UserInputService.InputChanged, function(input)
+		if floatInput and (input == floatInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
+			local delta = input.Position - floatStart
+			floatMoved = floatMoved or delta.Magnitude > 8
+			if floatMoved then
+				UI.float.Position = UDim2.new(floatFrom.X.Scale, floatFrom.X.Offset + delta.X, floatFrom.Y.Scale, floatFrom.Y.Offset + delta.Y)
+			end
+		end
+	end)
+	connect(UserInputService.InputEnded, function(input)
+		if input == floatInput or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			floatInput = nil
+		end
+	end)
+	connect(UI.float.Activated, function()
+		if not floatMoved then
+			self:PlaySound("click")
+			UI.window.Visible = not UI.window.Visible
+		end
+	end)
+
+	UI.statusBar = newInstance("Frame", {
+		Position = UDim2.new(0, 0, 1, -28),
+		Size = UDim2.fromOffset(148, 28),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
 	}, UI.window)
-	themeBind(UI.statusBar, "BackgroundColor3", "Surface")
 	local statusTop = newInstance("Frame", {
 		Size = UDim2.new(1, 0, 0, 1),
 		BackgroundColor3 = Theme.Border,
 		BorderSizePixel = 0,
 	}, UI.statusBar)
 	themeBind(statusTop, "BackgroundColor3", "Border")
+	statusTop.Visible = false
 
 	UI.statusLabel = newInstance("TextLabel", {
 		Position = UDim2.fromOffset(12, 0),
-		Size = UDim2.new(1, -210, 1, 0),
+		Size = UDim2.new(1, -18, 1, 0),
 		BackgroundTransparency = 1,
 		Text = "",
 		Font = Enum.Font.GothamMedium,
@@ -825,6 +1052,7 @@ function LooprixUI.new(options)
 
 	UI.gameCard = newInstance("Frame", {
 		Name = "GameCard",
+		Visible = false,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -10, 0.5, 0),
 		Size = UDim2.fromOffset(0, 26),
@@ -1208,6 +1436,15 @@ function LooprixUI.new(options)
 			end
 		end
 		local now = os.clock()
+		if now - (state.lastLogoTick or 0) >= 1 / 30 then
+			state.lastLogoTick = now
+			if UI.window.Visible and not state.minimized then
+				UI.animateBrand(now, self.Theme.Accent)
+			end
+			if UI.float.Visible then
+				UI.animateFloat(now, self.Theme.Accent)
+			end
+		end
 		if now - state.lastWatermarkTick >= 0.25 then
 			state.lastWatermarkTick = now
 			self:UpdateScale()
@@ -1239,16 +1476,26 @@ function LooprixUI.new(options)
 	end)
 
 	connect(UI.window:GetPropertyChangedSignal("Visible"), function()
+		if self.State.animating then
+			return
+		end
 		self:PlaySound(UI.window.Visible and "open" or "close")
+		if UI.window.Visible then
+			self:_popWindow()
+		end
 	end)
 	self:_initSounds()
 	self:_watchLoaded()
 
+	self:_layout()
 	self:_buildParticles()
 	refreshDecor()
 	self:UpdateScale()
 	self:DefaultStatus()
 	self:UpdateIndicator()
+	if options.Intro ~= false then
+		self:_playIntro()
+	end
 
 	return self
 end
@@ -1268,6 +1515,14 @@ function LooprixUI:_initSounds()
 		folder.Name = (self.Gui.Name or "Looprix") .. "Sounds"
 		folder.Parent = SoundService
 		self.SoundFolder = folder
+		self.WhooshSounds = {}
+		local whoosh = self.SoundOverrides.whoosh or WHOOSH_SOUND_IDS
+		if type(whoosh) ~= "table" then
+			whoosh = { whoosh }
+		end
+		for _, id in ipairs(whoosh) do
+			table.insert(self.WhooshSounds, self:_makeSound(id, 0.8, 1))
+		end
 		for name, def in pairs(SOUND_LIBRARY) do
 			self.Sounds[name] = self:_makeSound(self.SoundOverrides[name] or def.id, def.volume, def.speed)
 		end
@@ -1374,6 +1629,9 @@ function LooprixUI:_watchLoaded()
 				end
 			end
 		end
+		while self.Alive and self.State.animating do
+			taskLib.wait(0.1)
+		end
 		if self.Alive then
 			self:PlayLoaded()
 		end
@@ -1382,12 +1640,194 @@ end
 
 function LooprixUI:_layout()
 	local UI = self.UI
-	local side = self._windowSize.X.Offset < 560 and 108 or 148
-	UI.tabsBar.Size = UDim2.new(0, side - 14, 1, -104)
-	UI.sideLine.Position = UDim2.fromOffset(side, 54)
-	UI.sideLine.Size = UDim2.new(0, 1, 1, -88)
-	UI.contentArea.Position = UDim2.fromOffset(side + 10, 56)
-	UI.contentArea.Size = UDim2.new(1, -(side + 18), 1, -92)
+	local width = self._windowSize.X.Offset
+	local side = width < 560 and 128 or 156
+	local hasSub = false
+	local tab = UI.tabs[self.State.activeTab or ""]
+	if tab and tab.subs then
+		hasSub = true
+	end
+	local searchWidth = math.max(math.min(width - side - 240, 190), 90)
+	UI.headerTitle.Size = UDim2.fromOffset(side - 55, 20)
+	UI.pageTitle.Position = UDim2.fromOffset(side + 14, 0)
+	UI.pageTitle.Size = UDim2.new(1, -(side + 14 + searchWidth + 124), 1, 0)
+	UI.searchHolder.Size = UDim2.fromOffset(searchWidth, 30)
+	UI.tabsBar.Position = UDim2.fromOffset(8, 56)
+	UI.tabsBar.Size = UDim2.new(0, side - 14, 1, -88)
+	UI.statusBar.Size = UDim2.fromOffset(side, 28)
+	UI.sideLine.Position = UDim2.fromOffset(side, 10)
+	UI.sideLine.Size = UDim2.new(0, 1, 1, -20)
+	UI.subBar.Visible = hasSub and not self.State.minimized
+	UI.subBar.Position = UDim2.fromOffset(side + 14, 54)
+	UI.subBar.Size = UDim2.new(1, -(side + 26), 0, 30)
+	local top = hasSub and 90 or 52
+	UI.contentArea.Position = UDim2.fromOffset(side + 14, top)
+	UI.contentArea.Size = UDim2.new(1, -(side + 20), 1, -(top + 10))
+end
+
+function LooprixUI:_popWindow()
+	local scale = self.UI.uiScale
+	local target = self._targetScale or self.UiState.UIScale
+	self.State.animating = true
+	scale.Scale = target * 0.88
+	local tween = TweenService:Create(scale, TWEEN_KEY_POP, { Scale = target })
+	tween:Play()
+	taskLib.delay(0.34, function()
+		self.State.animating = false
+	end)
+end
+
+function LooprixUI:_playWhoosh()
+	for _, sound in ipairs(self.WhooshSounds or {}) do
+		if sound.IsLoaded and sound.TimeLength > 0 then
+			self:_playInstance(sound)
+			return
+		end
+	end
+	self:_playInstance(self.Sounds.open, 0.6)
+end
+
+function LooprixUI:_playIntro()
+	local window = self.UI.window
+	self.State.animating = true
+	window.Visible = false
+	self.UI.float.Visible = false
+	local floatWanted = self.FloatWanted
+
+	taskLib.spawn(function()
+		local intro = Instance.new("ScreenGui")
+		intro.Name = (self.Gui.Name or "Looprix") .. "Intro"
+		intro.IgnoreGuiInset = true
+		intro.ResetOnSpawn = false
+		intro.DisplayOrder = (self.Gui.DisplayOrder or 999) + 5
+
+		local ok = pcall(function()
+			mountGui(intro, self.PlayerGui)
+			local accent = self.Theme.Accent
+
+			local dim = newInstance("Frame", {
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = Color3.new(0, 0, 0),
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+			}, intro)
+			TweenService:Create(dim, TweenInfo.new(0.3), { BackgroundTransparency = 0.35 }):Play()
+
+			local stage = newInstance("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(300, 170),
+				BackgroundTransparency = 1,
+			}, intro)
+
+			local eight = newInstance("TextLabel", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 0, 0, 56),
+				Size = UDim2.fromOffset(110, 110),
+				BackgroundTransparency = 1,
+				Text = "8",
+				Font = Enum.Font.GothamBold,
+				TextSize = 100,
+				TextColor3 = accent,
+				TextTransparency = 1,
+			}, stage)
+			TweenService:Create(eight, TweenInfo.new(0.3), { TextTransparency = 0 }):Play()
+			taskLib.wait(0.55)
+			TweenService:Create(eight, TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.InOut), { Rotation = 90 }):Play()
+			taskLib.wait(0.65)
+
+			local logo, animate, dots = newInfinity(stage, 170, 9, 90, accent, 2)
+			logo.AnchorPoint = Vector2.new(0.5, 0.5)
+			logo.Position = UDim2.new(0.5, 0, 0, 56)
+			for _, dot in ipairs(dots) do
+				dot.BackgroundTransparency = 1
+			end
+			TweenService:Create(eight, TweenInfo.new(0.25), { TextTransparency = 1 }):Play()
+
+			local running = true
+			taskLib.spawn(function()
+				while running and self.Alive and logo.Parent do
+					animate(os.clock(), accent)
+					taskLib.wait(1 / 30)
+				end
+			end)
+
+			local text = "Looprix Hub"
+			local widths = { L = 19, o = 19, p = 19, r = 13, i = 9, x = 18, [" "] = 10, H = 23, u = 19, b = 19 }
+			local total = 0
+			for index = 1, #text do
+				total = total + (widths[string.sub(text, index, index)] or 18)
+			end
+			local cursor = -total / 2
+			for index = 1, #text do
+				local char = string.sub(text, index, index)
+				local width = widths[char] or 18
+				local letter = newInstance("TextLabel", {
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.new(0.5, cursor + width / 2, 0, 150),
+					Size = UDim2.fromOffset(width + 6, 40),
+					BackgroundTransparency = 1,
+					Text = char,
+					Font = Enum.Font.GothamBold,
+					TextSize = 32,
+					TextColor3 = self.Theme.Text,
+					TextTransparency = 1,
+				}, stage)
+				cursor = cursor + width
+				TweenService:Create(letter, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+					Position = UDim2.new(0.5, cursor - width / 2, 0, 128),
+					TextTransparency = 0,
+				}):Play()
+				taskLib.wait(0.05)
+			end
+
+			taskLib.wait(0.8)
+			self:_playWhoosh()
+			TweenService:Create(stage, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Position = UDim2.fromScale(1.5, 0.5) }):Play()
+			TweenService:Create(dim, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
+			taskLib.wait(0.42)
+			running = false
+		end)
+
+		intro:Destroy()
+		if not self.Alive then
+			return
+		end
+		self.UI.float.Visible = floatWanted ~= false
+		window.Position = UDim2.fromScale(0.5, 0.62)
+		window.Visible = true
+		self:_popWindow()
+		TweenService:Create(window, TWEEN_KEY_POP, { Position = UDim2.fromScale(0.5, 0.5) }):Play()
+		if not ok then
+			self.State.animating = false
+		end
+	end)
+end
+
+function LooprixUI:_register(row, title, content)
+	if not self.Sections[content] then
+		return
+	end
+	table.insert(self.SearchItems, { row = row, text = string.lower(tostring(title)), content = content })
+end
+
+function LooprixUI:_applySearch()
+	local query = string.lower(self.UI.searchBox.Text)
+	local matched = {}
+	for _, item in ipairs(self.SearchItems) do
+		if item.row.Parent then
+			local section = self.Sections[item.content]
+			local hit = query == "" or string.find(item.text, query, 1, true) ~= nil or (section ~= nil and string.find(section.title, query, 1, true) ~= nil)
+			item.row.Visible = hit
+			if hit then
+				matched[item.content] = true
+			end
+		end
+	end
+	for content, section in pairs(self.Sections) do
+		section.frame.Visible = query == "" or matched[content] == true
+		content.Visible = query ~= "" or not section.collapsed
+	end
 end
 
 function LooprixUI:_buildParticles()
@@ -1664,7 +2104,8 @@ function LooprixUI:UpdateScale()
 		local fitScale = math.min(vp.X / baseW, vp.Y / baseH, 1)
 		finalScale = clamp(math.min(userScale, fitScale), 0.35, 1.5)
 	end
-	if self.UI.uiScale then
+	self._targetScale = finalScale
+	if self.UI.uiScale and not self.State.animating then
 		self.UI.uiScale.Scale = finalScale
 	end
 	self.State.lastViewportX = vp.X
@@ -1794,7 +2235,7 @@ function LooprixUI:DefaultStatus()
 			return
 		end
 	end
-	self.UI.statusLabel.Text = string.format("%s menu | ready", self.MenuKey.Name)
+	self.UI.statusLabel.Text = self.Version and ("looprix " .. tostring(self.Version)) or string.format("%s menu | ready", self.MenuKey.Name)
 	self.UI.statusLabel.TextColor3 = self.Theme.TextDim
 end
 
@@ -1823,14 +2264,14 @@ function LooprixUI:_ensureToasts()
 	self.ToastGui = sg
 	self.ToastHolder = newInstance("Frame", {
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -16, 0, 16),
-		Size = UDim2.fromOffset(280, 440),
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -12, 1, -12),
+		Size = UDim2.fromOffset(212, 340),
 	}, sg)
 	newInstance("UIListLayout", {
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 8),
-		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		Padding = UDim.new(0, 6),
+		VerticalAlignment = Enum.VerticalAlignment.Bottom,
 	}, self.ToastHolder)
 end
 
@@ -1839,83 +2280,83 @@ function LooprixUI:Toast(title, text, color, duration)
 		return
 	end
 	self:_ensureToasts()
-	if self.State.toastCount >= 6 then
+	if self.State.toastCount >= 4 then
 		local first = self.ToastHolder:FindFirstChildOfClass("Frame")
 		if first then
-			pcall(function()
-				first:Destroy()
-			end)
+			first:Destroy()
 		end
 	end
 	self.State.toastCount = self.State.toastCount + 1
+	local life = duration or 3.5
+	local tint = color or self.Theme.Accent
+
+	local slot = newInstance("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = self._nextOrder(),
+	}, self.ToastHolder)
 	local card = newInstance("Frame", {
+		Position = UDim2.new(1, 30, 0, 0),
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = self.Theme.Surface,
 		BorderSizePixel = 0,
-		LayoutOrder = self._nextOrder(),
-	}, self.ToastHolder)
-	makeCorner(card, 7)
-	local pop = newInstance("UIScale", { Scale = 0.85 }, card)
-	TweenService:Create(pop, TWEEN_KEY_POP, { Scale = 1 }):Play()
-	self:PlaySound("notify")
-	local cardStroke = makeStroke(card, color or self.Theme.Border)
-	self._themeBind(card, "BackgroundColor3", "Surface")
-	if not color then
-		self._themeBind(cardStroke, "Color", "Border")
-	end
-	newInstance("UIPadding", {
-		PaddingTop = UDim.new(0, 8),
-		PaddingBottom = UDim.new(0, 8),
-		PaddingLeft = UDim.new(0, 11),
-		PaddingRight = UDim.new(0, 11),
+	}, slot)
+	makeCorner(card, 8)
+	makeStroke(card, self.Theme.Border)
+	newIcon(card, "bell", 13, UDim2.new(0, 9, 0, 14), tint)
+
+	local body = newInstance("Frame", {
+		Position = UDim2.fromOffset(28, 0),
+		Size = UDim2.new(1, -36, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
 	}, card)
-	newInstance("UIListLayout", {
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 3),
-	}, card)
-	local tLbl = newInstance("TextLabel", {
-		Size = UDim2.new(1, 0, 0, 15),
+	newInstance("UIPadding", { PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 8) }, body)
+	newInstance("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, body)
+	newInstance("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 14),
 		BackgroundTransparency = 1,
 		Text = tostring(title),
-		Font = Enum.Font.GothamMedium,
-		TextSize = 13,
-		TextColor3 = color or self.Theme.Accent,
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextColor3 = self.Theme.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		LayoutOrder = 1,
-	}, card)
-	if not color then
-		self._themeBind(tLbl, "TextColor3", "Accent")
-	end
-	local bLbl = newInstance("TextLabel", {
+	}, body)
+	newInstance("TextLabel", {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
 		Text = tostring(text),
 		Font = Enum.Font.GothamMedium,
-		TextSize = 12,
+		TextSize = 10,
 		TextColor3 = self.Theme.TextDim,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		LayoutOrder = 2,
-	}, card)
-	self._themeBind(bLbl, "TextColor3", "TextDim")
+	}, body)
 	local timer = newInstance("Frame", {
-		Size = UDim2.new(1, 0, 0, 2),
-		BackgroundColor3 = color or self.Theme.Accent,
+		Position = UDim2.fromOffset(28, 0),
+		Size = UDim2.new(1, -38, 0, 2),
+		BackgroundColor3 = tint,
 		BorderSizePixel = 0,
-		LayoutOrder = 3,
 	}, card)
-	makeCorner(timer, 1)
-	if not color then
-		self._themeBind(timer, "BackgroundColor3", "Accent")
-	end
-	TweenService:Create(timer, TweenInfo.new(duration or 4, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 2) }):Play()
-	taskLib.delay(duration or 4, function()
+
+	self:PlaySound("notify")
+	TweenService:Create(card, TWEEN_KEY_POP, { Position = UDim2.fromOffset(0, 0) }):Play()
+	TweenService:Create(timer, TweenInfo.new(life, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 2) }):Play()
+
+	taskLib.delay(life, function()
 		self.State.toastCount = math.max(0, self.State.toastCount - 1)
-		pcall(function()
-			card:Destroy()
+		if not slot.Parent then
+			return
+		end
+		TweenService:Create(card, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(1, 30, 0, 0) }):Play()
+		taskLib.delay(0.24, function()
+			slot:Destroy()
 		end)
 	end)
 end
@@ -1996,6 +2437,8 @@ function LooprixUI:SetMinimized(value)
 	UI.contentArea.Visible = not value
 	UI.statusBar.Visible = not value
 	UI.sideLine.Visible = not value
+	UI.resize.Visible = not value
+	self:_layout()
 	self._refreshDecor()
 	UI.pill.Visible = value
 	UI.window.Size = value and UDim2.fromOffset(186, 36) or self._windowSize
@@ -2013,97 +2456,121 @@ function LooprixUI:SetMenuKey(keyCode)
 end
 
 function LooprixUI:SelectTab(name)
+	local target = self.UI.tabs[name]
+	if not target then
+		return
+	end
 	self.State.activeTab = name
 	for tabName, tab in pairs(self.UI.tabs) do
 		local active = tabName == name
 		tab.active = active
-		tab.button.BackgroundColor3 = active and self.Theme.SurfaceHover or self.Theme.Surface
-		tab.button.BackgroundTransparency = active and 0 or 1
-		tab.stroke.Color = self.Theme.Border
-		tab.stroke.Transparency = active and 0 or 1
-		tab.label.TextColor3 = active and self.Theme.Text or self.Theme.TextDim
-		tab.underline.Visible = active
-		tab.page.Parent = active and self.UI.contentArea or nil
+		tab.refresh()
+		tab.page.Parent = nil
+		if tab.subs then
+			for _, sub in ipairs(tab.subs) do
+				sub.page.Parent = nil
+				sub.button.Visible = active
+			end
+		end
+	end
+	self.UI.pageTitle.Text = name
+	if target.subs then
+		self:_selectSub(target, target.currentSub)
+	else
+		target.page.Parent = self.UI.contentArea
+	end
+	self.UI.contentArea.CanvasPosition = Vector2.new(0, 0)
+	self:_layout()
+end
+
+function LooprixUI:_selectSub(tab, chosen)
+	tab.currentSub = chosen
+	for _, sub in ipairs(tab.subs) do
+		local active = sub == chosen
+		sub.page.Parent = active and self.UI.contentArea or nil
+		sub.button.BackgroundTransparency = active and 0 or 1
+		sub.button.BackgroundColor3 = self.Theme.SurfaceHover
+		sub.button.TextColor3 = active and self.Theme.Text or self.Theme.TextDim
+	end
+	if chosen then
+		chosen.page.Position = UDim2.fromOffset(0, 14)
+		TweenService:Create(chosen.page, TWEEN_KEY_HOVER, { Position = UDim2.fromOffset(0, 0) }):Play()
 	end
 	self.UI.contentArea.CanvasPosition = Vector2.new(0, 0)
 end
 
-function LooprixUI:AddTab(name, layoutOrder)
+function LooprixUI:_newPage()
+	local page = newInstance("Frame", {
+		Size = UDim2.new(1, -8, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+	}, nil)
+	local columns = {}
+	for index = 1, 2 do
+		local column = newInstance("Frame", {
+			Position = UDim2.new((index - 1) * 0.5, (index - 1) * 5, 0, 0),
+			Size = UDim2.new(0.5, -5, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+		}, page)
+		newInstance("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 8) }, column)
+		newInstance("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }, column)
+		columns[index] = column
+	end
+	return page, columns[1], columns[2]
+end
+
+function LooprixUI:AddCategory(name, layoutOrder)
+	local label = newInstance("TextLabel", {
+		Size = UDim2.new(1, -4, 0, 22),
+		BackgroundTransparency = 1,
+		Text = "  " .. tostring(name),
+		Font = Enum.Font.GothamBold,
+		TextSize = 10,
+		TextColor3 = self.Theme.TextDim,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Bottom,
+		LayoutOrder = layoutOrder or ((self.State.tabCount or 0) * 10 + 5),
+	}, self.UI.tabsBar)
+	self._themeBind(label, "TextColor3", "TextDim")
+	return label
+end
+
+function LooprixUI:AddTab(name, layoutOrder, icon)
 	local UI = self.UI
 	local Theme = self.Theme
-	local order = layoutOrder
-	if not order then
-		local count = 0
-		for _ in pairs(UI.tabs) do
-			count = count + 1
-		end
-		order = count + 1
-	end
+	self.State.tabCount = (self.State.tabCount or 0) + 1
+	local order = (layoutOrder or self.State.tabCount) * 10
 
 	local button = newInstance("TextButton", {
-		Size = UDim2.new(1, -4, 0, 32),
-		BackgroundColor3 = Theme.Surface,
+		Size = UDim2.new(1, -4, 0, 30),
+		BackgroundColor3 = Theme.SurfaceHover,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = "",
 		LayoutOrder = order,
 	}, UI.tabsBar)
-	makeCorner(button, 6)
-	local stroke = makeStroke(button, Theme.Border)
-	stroke.Transparency = 1
-
+	makeCorner(button, 7)
+	local image = newIcon(button, icon or iconForName(name), 14, UDim2.new(0, 9, 0.5, 0), Theme.TextDim)
 	local label = newInstance("TextLabel", {
-		Size = UDim2.new(1, -18, 1, 0),
-		Position = UDim2.fromOffset(14, 0),
+		Position = UDim2.fromOffset(31, 0),
+		Size = UDim2.new(1, -35, 1, 0),
 		BackgroundTransparency = 1,
 		Text = name,
 		Font = Enum.Font.GothamMedium,
 		TextSize = 12,
 		TextColor3 = Theme.TextDim,
-		TextTruncate = Enum.TextTruncate.AtEnd,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 	}, button)
 
-	local underline = newInstance("Frame", {
-		Position = UDim2.new(0, 4, 0.5, -8),
-		Size = UDim2.fromOffset(3, 16),
-		BackgroundColor3 = Theme.Accent,
-		BorderSizePixel = 0,
-		Visible = false,
-	}, button)
-	self._themeBind(underline, "BackgroundColor3", "Accent")
-	makeCorner(underline, 2)
-
-	local page = newInstance("Frame", {
-		Size = UDim2.new(1, -8, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-	}, nil)
-
-	local left = newInstance("Frame", {
-		Size = UDim2.new(0.5, -5, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-	}, page)
-	newInstance("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }, left)
-	newInstance("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 12) }, left)
-
-	local right = newInstance("Frame", {
-		Position = UDim2.new(0.5, 5, 0, 0),
-		Size = UDim2.new(0.5, -5, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-	}, page)
-	newInstance("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }, right)
-	newInstance("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 12) }, right)
-
+	local page, left, right = self:_newPage()
 	local tab = {
 		name = name,
 		button = button,
-		stroke = stroke,
 		label = label,
-		underline = underline,
+		icon = image,
 		page = page,
 		left = left,
 		right = right,
@@ -2111,25 +2578,30 @@ function LooprixUI:AddTab(name, layoutOrder)
 		hovered = false,
 	}
 
-	local function refreshTabTheme()
+	tab.refresh = function()
 		local active = self.State.activeTab == name
 		tab.active = active
-		button.BackgroundColor3 = active and self.Theme.SurfaceHover or self.Theme.Surface
-		button.BackgroundTransparency = active and 0 or (tab.hovered and 0.4 or 1)
-		stroke.Color = self.Theme.Border
-		stroke.Transparency = active and 0 or 1
+		TweenService:Create(button, TWEEN_TOGGLE, {
+			BackgroundColor3 = self.Theme.SurfaceHover,
+			BackgroundTransparency = active and 0 or (tab.hovered and 0.5 or 1),
+		}):Play()
 		label.TextColor3 = (active or tab.hovered) and self.Theme.Text or self.Theme.TextDim
-		underline.Visible = active
+		image.ImageColor3 = active and self.Theme.Accent or self.Theme.TextDim
+		for _, sub in ipairs(tab.subs or {}) do
+			local chosen = sub == tab.currentSub
+			sub.button.BackgroundColor3 = self.Theme.SurfaceHover
+			sub.button.TextColor3 = chosen and self.Theme.Text or self.Theme.TextDim
+		end
 	end
-	table.insert(self.ThemeRefreshers, refreshTabTheme)
+	table.insert(self.ThemeRefreshers, tab.refresh)
 
 	self._connect(button.MouseEnter, function()
 		tab.hovered = true
-		refreshTabTheme()
+		tab.refresh()
 	end)
 	self._connect(button.MouseLeave, function()
 		tab.hovered = false
-		refreshTabTheme()
+		tab.refresh()
 	end)
 	self:_bindSound(button)
 	self._connect(button.Activated, function()
@@ -2147,6 +2619,43 @@ function LooprixUI:AddTab(name, layoutOrder)
 	return tab
 end
 
+function LooprixUI:AddSubTab(tab, name)
+	tab.subs = tab.subs or {}
+	local page, left, right
+	if #tab.subs == 0 then
+		page, left, right = tab.page, tab.left, tab.right
+	else
+		page, left, right = self:_newPage()
+	end
+	local button = newInstance("TextButton", {
+		Size = UDim2.fromOffset(0, 28),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = self.Theme.SurfaceHover,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = name,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 12,
+		TextColor3 = self.Theme.TextDim,
+		LayoutOrder = self._nextOrder(),
+		Visible = self.State.activeTab == tab.name,
+	}, self.UI.subBar)
+	makeCorner(button, 7)
+	newInstance("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, button)
+	local sub = { name = name, page = page, left = left, right = right, button = button }
+	table.insert(tab.subs, sub)
+	tab.currentSub = tab.currentSub or sub
+	self:_bindSound(button)
+	self._connect(button.Activated, function()
+		self:_selectSub(tab, sub)
+	end)
+	if self.State.activeTab == tab.name then
+		self:SelectTab(tab.name)
+	end
+	return sub
+end
+
 function LooprixUI:AddSection(column, title)
 	local Theme = self.Theme
 	local section = newInstance("Frame", {
@@ -2156,56 +2665,53 @@ function LooprixUI:AddSection(column, title)
 		BorderSizePixel = 0,
 		LayoutOrder = self._nextOrder(),
 	}, column)
-	makeCorner(section, 8)
+	makeCorner(section, 10)
 	self._themeBind(makeStroke(section, Theme.Border), "Color", "Border")
 	self._themeBind(section, "BackgroundColor3", "Surface")
+	newInstance("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, section)
+
+	local header = newInstance("TextButton", {
+		Size = UDim2.new(1, 0, 0, 36),
+		BackgroundTransparency = 1,
+		Text = "",
+		LayoutOrder = 1,
+	}, section)
+	local secTitle = newInstance("TextLabel", {
+		Position = UDim2.fromOffset(12, 0),
+		Size = UDim2.new(1, -40, 1, 0),
+		BackgroundTransparency = 1,
+		Text = title,
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, header)
+	self._themeBind(secTitle, "TextColor3", "Text")
+	local chevron = newIcon(header, "chevron", 14, UDim2.new(1, -24, 0.5, 0), Theme.TextDim)
+	self._themeBind(chevron, "ImageColor3", "TextDim")
 
 	local content = newInstance("Frame", {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
+		LayoutOrder = 2,
 	}, section)
 	newInstance("UIPadding", {
-		PaddingTop = UDim.new(0, 8),
-		PaddingBottom = UDim.new(0, 10),
-		PaddingLeft = UDim.new(0, 10),
-		PaddingRight = UDim.new(0, 10),
+		PaddingBottom = UDim.new(0, 12),
+		PaddingLeft = UDim.new(0, 12),
+		PaddingRight = UDim.new(0, 12),
 	}, content)
 	newInstance("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }, content)
 
-	local headerRow = newInstance("Frame", {
-		Size = UDim2.new(1, 0, 0, 22),
-		BackgroundTransparency = 1,
-		LayoutOrder = 0,
-	}, content)
-	local marker = newInstance("Frame", {
-		Position = UDim2.fromOffset(0, 2),
-		Size = UDim2.fromOffset(3, 12),
-		BackgroundColor3 = Theme.Accent,
-		BorderSizePixel = 0,
-	}, headerRow)
-	makeCorner(marker, 2)
-	self._themeBind(marker, "BackgroundColor3", "Accent")
-	local secTitle = newInstance("TextLabel", {
-		Position = UDim2.fromOffset(10, 0),
-		Size = UDim2.new(1, -10, 0, 16),
-		BackgroundTransparency = 1,
-		Text = title,
-		Font = Enum.Font.GothamBold,
-		TextSize = 12,
-		TextColor3 = Theme.Text,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	}, headerRow)
-	self._themeBind(secTitle, "TextColor3", "Text")
-	local rule = newInstance("Frame", {
-		Position = UDim2.new(0, 0, 1, -1),
-		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = Theme.Border,
-		BackgroundTransparency = 0.5,
-		BorderSizePixel = 0,
-	}, headerRow)
-	self._themeBind(rule, "BackgroundColor3", "Border")
+	local info = { frame = section, title = string.lower(tostring(title)), collapsed = false }
+	self.Sections[content] = info
+	self:_bindSound(header)
+	self._connect(header.Activated, function()
+		info.collapsed = not info.collapsed
+		content.Visible = not info.collapsed
+		TweenService:Create(chevron, TWEEN_TOGGLE, { Rotation = info.collapsed and -90 or 0 }):Play()
+	end)
 	return content
 end
 
@@ -2284,6 +2790,7 @@ function LooprixUI:MakeButton(parent, text, callback, size, position)
 		refreshBtn()
 	end)
 	self:_bindSound(b)
+	self:_register(b, text, parent)
 	self._connect(b.Activated, function()
 		TweenService:Create(b, TWEEN_PRESS, { BackgroundColor3 = self.Theme.AccentDark }):Play()
 		taskLib.delay(0.09, function()
@@ -2314,6 +2821,7 @@ function LooprixUI:AddPair(content, textA, textB, callbackA, callbackB)
 	}, content)
 	local left = self:MakeButton(h, textA, callbackA, UDim2.new(0.5, -4, 1, 0), UDim2.fromScale(0, 0))
 	local right = self:MakeButton(h, textB, callbackB, UDim2.new(0.5, -4, 1, 0), UDim2.new(0.5, 4, 0, 0))
+	self:_register(h, tostring(textA) .. " " .. tostring(textB), content)
 	return h, left, right
 end
 
@@ -2328,23 +2836,22 @@ function LooprixUI:AddToggle(content, title, key, onChange, store)
 		LayoutOrder = self._nextOrder(),
 	}, content)
 	local box = newInstance("Frame", {
-		Position = UDim2.new(0, 0, 0.5, -8),
-		Size = UDim2.fromOffset(30, 16),
+		Position = UDim2.new(1, -34, 0.5, -9),
+		Size = UDim2.fromOffset(34, 18),
 		BackgroundColor3 = Theme.Track,
 		BorderSizePixel = 0,
 	}, row)
-	makeCorner(box, 8)
+	makeCorner(box, 9)
 	local boxStroke = makeStroke(box, Theme.Border)
 	local knob = newInstance("Frame", {
 		Position = UDim2.fromOffset(2, 2),
-		Size = UDim2.fromOffset(12, 12),
+		Size = UDim2.fromOffset(14, 14),
 		BackgroundColor3 = Theme.TextDim,
 		BorderSizePixel = 0,
 	}, box)
-	makeCorner(knob, 6)
+	makeCorner(knob, 7)
 	local label = newInstance("TextLabel", {
-		Position = UDim2.fromOffset(38, 0),
-		Size = UDim2.new(1, -38, 1, 0),
+		Size = UDim2.new(1, -42, 1, 0),
 		BackgroundTransparency = 1,
 		Text = title,
 		Font = Enum.Font.GothamMedium,
@@ -2362,7 +2869,7 @@ function LooprixUI:AddToggle(content, title, key, onChange, store)
 			BackgroundColor3 = state and self.Theme.Accent or self.Theme.Track,
 		}):Play()
 		TweenService:Create(knob, TWEEN_TOGGLE, {
-			Position = UDim2.fromOffset(state and 16 or 2, 2),
+			Position = UDim2.fromOffset(state and 18 or 2, 2),
 			BackgroundColor3 = state and Color3.new(1, 1, 1) or self.Theme.TextDim,
 		}):Play()
 		boxStroke.Color = state and self.Theme.Accent or (hovered and self.Theme.BorderBright or self.Theme.Border)
@@ -2414,6 +2921,7 @@ function LooprixUI:AddToggle(content, title, key, onChange, store)
 		end,
 	}
 	self.ToggleHandles[key] = handle
+	self:_register(row, title, content)
 	render()
 	return handle
 end
@@ -2429,7 +2937,7 @@ function LooprixUI:AddSlider(content, id, title, defaultValue, minValue, maxValu
 		LayoutOrder = self._nextOrder(),
 	}, content)
 	local label = newInstance("TextLabel", {
-		Size = UDim2.new(1, -62, 0, 20),
+		Size = UDim2.new(1, -110, 0, 20),
 		BackgroundTransparency = 1,
 		Text = "",
 		Font = Enum.Font.GothamMedium,
@@ -2440,8 +2948,8 @@ function LooprixUI:AddSlider(content, id, title, defaultValue, minValue, maxValu
 	}, holder)
 	self._themeBind(label, "TextColor3", "TextDim")
 	local track = newInstance("TextButton", {
-		Position = UDim2.new(0, 0, 0, 26),
-		Size = UDim2.new(1, 0, 0, 7),
+		Position = UDim2.new(0, 6, 0, 28),
+		Size = UDim2.new(1, -12, 0, 3),
 		BackgroundColor3 = Theme.Track,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
@@ -2458,16 +2966,28 @@ function LooprixUI:AddSlider(content, id, title, defaultValue, minValue, maxValu
 	self._themeBind(fill, "BackgroundColor3", "Accent")
 	local sliderKnob = newInstance("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(12, 12),
-		BackgroundColor3 = Color3.new(1, 1, 1),
+		Size = UDim2.fromOffset(13, 13),
+		BackgroundColor3 = Color3.fromRGB(255, 244, 228),
 		BorderSizePixel = 0,
 		ZIndex = 2,
 	}, track)
-	makeCorner(sliderKnob, 6)
+	makeCorner(sliderKnob, 7)
 	self._themeBind(makeStroke(sliderKnob, Theme.Accent, 2), "Color", "Accent")
 
 	local span = math.max(maxValue - minValue, 1e-9)
 	local value = clamp(defaultValue, minValue, maxValue)
+
+	local valueText = newInstance("TextLabel", {
+		Position = UDim2.new(1, -106, 0, 0),
+		Size = UDim2.fromOffset(52, 20),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = "",
+	}, holder)
+	self._themeBind(valueText, "TextColor3", "Text")
 
 	local function format(v)
 		if decimals <= 0 then
@@ -2477,7 +2997,8 @@ function LooprixUI:AddSlider(content, id, title, defaultValue, minValue, maxValu
 	end
 
 	local function render()
-		label.Text = title .. ": " .. format(value)
+		label.Text = title
+		valueText.Text = format(value)
 		local ratio = clamp((value - minValue) / span, 0, 1)
 		fill.Size = UDim2.fromScale(ratio, 1)
 		sliderKnob.Position = UDim2.fromScale(ratio, 0.5)
@@ -2591,11 +3112,12 @@ function LooprixUI:AddSlider(content, id, title, defaultValue, minValue, maxValu
 		end,
 	}
 	self.SliderHandles[id] = handle
+	self:_register(holder, title, content)
 	render()
 	return handle
 end
 
-function LooprixUI:AddDropdown(content, options, defaultOption, callback, id)
+function LooprixUI:AddDropdown(content, options, defaultOption, callback, id, title)
 	local Theme = self.Theme
 	options = options or {}
 
@@ -2617,15 +3139,29 @@ function LooprixUI:AddDropdown(content, options, defaultOption, callback, id)
 	}, holder)
 	makeCorner(header, 6)
 	local headerStroke = makeStroke(header, Theme.Border)
+	if title then
+		local titleLabel = newInstance("TextLabel", {
+			Position = UDim2.fromOffset(10, 0),
+			Size = UDim2.new(0.5, -10, 1, 0),
+			BackgroundTransparency = 1,
+			Text = title,
+			Font = Enum.Font.GothamMedium,
+			TextSize = 12,
+			TextColor3 = Theme.TextDim,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}, header)
+		self._themeBind(titleLabel, "TextColor3", "TextDim")
+	end
 	local valueLabel = newInstance("TextLabel", {
-		Position = UDim2.fromOffset(10, 0),
-		Size = UDim2.new(1, -34, 1, 0),
+		Position = title and UDim2.new(0.5, 0, 0, 0) or UDim2.fromOffset(10, 0),
+		Size = title and UDim2.new(0.5, -28, 1, 0) or UDim2.new(1, -34, 1, 0),
 		BackgroundTransparency = 1,
 		Text = defaultOption or options[1] or "none",
 		Font = Enum.Font.GothamMedium,
 		TextSize = 12,
 		TextColor3 = Theme.Text,
-		TextXAlignment = Enum.TextXAlignment.Left,
+		TextXAlignment = title and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	}, header)
 	self._themeBind(valueLabel, "TextColor3", "Text")
@@ -3006,6 +3542,8 @@ function LooprixUI:AddMultiDropdown(content, title, options, defaults, callback,
 		render()
 	end)
 
+	self:_register(holder, title, content)
+
 	local handle = { isMulti = true, get = get }
 	handle.set = function(values, shouldFire)
 		tableClear(selected)
@@ -3032,6 +3570,7 @@ function LooprixUI:AddMultiDropdown(content, title, options, defaults, callback,
 	if id then
 		self.DropdownHandles[id] = handle
 	end
+	self:_register(holder, title or id or "dropdown", content)
 	return handle
 end
 
@@ -4115,6 +4654,7 @@ function LooprixUI:Destroy()
 		self.SoundFolder = nil
 		tableClear(self.Sounds)
 		self.LoadedSounds = nil
+		self.WhooshSounds = nil
 		self.State.loadedSound = nil
 	end
 	tableClear(self.Snowflakes)
@@ -4123,6 +4663,8 @@ function LooprixUI:Destroy()
 	tableClear(self.ToggleHandles)
 	tableClear(self.SliderHandles)
 	tableClear(self.DropdownHandles)
+	tableClear(self.SearchItems)
+	tableClear(self.Sections)
 	if self.Gui then
 		pcall(function()
 			self.Gui:Destroy()
