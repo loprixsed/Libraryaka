@@ -1,174 +1,188 @@
-# LooprixUI
+# Looprix UI
 
-A lightweight, code-styled Lua UI framework designed for Luau environments and custom Roblox Studio interfaces. It provides a draggable main window, two-column tab layouts, live RGB theming, local JSON profile serialization, a floating keybind overlay, a telemetry watermark (FPS/ping), toast notifications, deterministic cleanup via `Destroy()`, and an optional access-code modal.
+Библиотека интерфейса для Roblox (Luau): окно с боковыми вкладками, 7 тем, звуки, уведомления и конфиги.
 
-## Table of Contents
+## Возможности
 
-- [Features](#features)
-- [Repository Layout](#repository-layout)
-- [Installation & Loading](#installation--loading)
-- [Quick Start](#quick-start)
-- [Configuration Options (`LooprixUI.new`)](#configuration-options-looprixuinew)
-- [UI Components & Methods](#ui-components--methods)
-- [Access Gate (`CreateKeySystem`)](#access-gate-createkeysystem)
-- [JSON Profile System](#json-profile-system)
-- [Structuring Application Logic](#structuring-application-logic)
-- [Environment & Asset Notes](#environment--asset-notes)
-- [Troubleshooting](#troubleshooting)
+- Темы: `Christmas`, `Standard`, `Halloween`, `Nightmare`, `Ocean`, `Sakura`, `Toxic`
+- Декор: шапка Санты, шляпа ведьмы, тыква, обожжённые ветки с углями, частицы
+- Элементы: кнопки, переключатели, слайдеры, дропдауны (одиночный и множественный), поля ввода, прогресс-бар, кейбинд
+- Конфиги (сохранение, загрузка, удаление), ватермарка, список кейбиндов, уведомления, ключ-система
 
-## Features
+## Подключение
 
-- **Resilient asset resolution:** Normalizes numeric asset IDs, `rbxassetid://` strings, and `rbxthumb://` URLs with `MarketplaceService` fallbacks for experience titles and icons.
-- **Low-overhead runtime:** Reuses `TweenInfo` objects, skips redundant `UIScale` and watermark text updates, caps active toast cards, and tracks signal connections for clean teardown.
-- **Live theme system:** Includes built-in accent presets, RGB sliders (`SetAccentRGB`), automatic `AccentDark` derivation, and an optional seasonal palette toggle (`ChristmasTheme`, enabled by default).
-- **Persistent profiles:** Serializes and restores JSON profiles covering `Settings`, `UiState`, sliders, dropdowns, menu keybinds, and accent colors when local file APIs are exposed.
-- **Overlay utilities:** Includes a minimizable pill with an active indicator dot, a draggable watermark, a live keybind indicator, a clipboard-ready community card, and `CreateKeySystem`.
+Из файла в папке `workspace` экзекутора:
 
-## Repository Layout
+```lua
+local LooprixUI = loadstring(readfile("looprixlib.lua"))()
+```
 
-```text
-.
-├── LooprixUI.lua   # UI framework module (returns LooprixUI)
-└── README.md       # Documentation
+Из GitHub (подставь свою raw-ссылку):
 
-Installation & Loading
- * Add LooprixUI.lua to your repository (or import it into a ModuleScript in Roblox Studio).
- * Require or load the module from your application entry point.
--- Roblox Studio / ModuleScript usage
-local LooprixUI = require(script.Parent.LooprixUI)
+```lua
+local LooprixUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/USER/REPO/main/looprixlib.lua"))()
+```
 
--- Remote module loader usage (replace with your own raw URL if applicable)
--- local LooprixUI = loadstring(game:HttpGet("[https://raw.githubusercontent.com/](https://raw.githubusercontent.com/)<owner>/<repo>/<branch>/LooprixUI.lua"))()
+## Быстрый старт
 
-Quick Start
-local LooprixUI = require(script.Parent.LooprixUI)
-
-local Settings = {
-    AutoSync = false,
-    Interval = 0.5,
-}
-
-local UI = LooprixUI.new({
+```lua
+local Window = LooprixUI.new({
     Title = "LOOPRIX",
-    Subtitle = "v1.0 | interface framework",
-    GamePlaceId = game.PlaceId,
+    Subtitle = "example",
+    ThemeName = "Halloween",
     MenuKey = Enum.KeyCode.RightShift,
-    ConfigFolder = "looprix",
-    Settings = Settings,
-    ActiveIndicator = function()
-        return Settings.AutoSync
-    end,
-    WatermarkExtra = function()
-        return Settings.AutoSync and "syncing" or ""
-    end,
-    OnDestroy = function()
-        -- Stop background tasks, disconnect signals, and reset state here
-    end,
 })
 
-local MainTab = UI:AddTab("Main", 1)
-local Section = UI:AddSection(MainTab.left, "Automation")
+local Main = Window:AddTab("Main")
+local Combat = Window:AddSection(Main.left, "Combat")
+local Misc = Window:AddSection(Main.right, "Misc")
 
-local syncToggle = UI:AddToggle(Section, "Auto Sync", "AutoSync", function(enabled)
-    UI:SetStatus(enabled and "auto sync enabled" or "auto sync disabled")
-    return true
-end)
-UI:RegisterIndicator("AutoSync", "auto sync")
-
-UI:AddSlider(Section, "Interval", "Interval (s)", Settings.Interval, 0.1, 5, 0.1, 1, function(value)
-    Settings.Interval = value
+Window:AddToggle(Combat, "Auto Farm", "AutoFarm", function(enabled)
+    print("AutoFarm:", enabled)
 end)
 
-UI:AddButton(Section, "Run Once", function()
-    UI:Notify("Action", "Executed once", UI.Theme.Success)
+Window:AddSlider(Combat, "Speed", "Speed", 16, 16, 100, 1, 0, function(value)
+    print("Speed:", value)
 end)
 
-UI:AddSettingsTab({ TabName = "Settings", LayoutOrder = 2 })
+Window:AddButton(Misc, "Say Hello", function()
+    Window:Notify("Looprix", "Hello!")
+end)
 
-Configuration Options (LooprixUI.new)
-| Option | Type | Default | Description |
-|---|---|---|---|
-| Title | string | "LOOPRIX" | Header title, pill label, and default watermark prefix. |
-| Subtitle | string | "ui library" | Secondary header text (overridden by fetched place name unless set). |
-| GameName | string | "Game" | Fallback name shown in the status bar card and watermark. |
-| GamePlaceId | number | game.PlaceId | Place ID queried via MarketplaceService:GetProductInfo. |
-| GameUniverseId | number | game.GameId | Universe ID used for GameIcon thumbnails. |
-| Icon | number | string | nil | Custom icon ID or asset URL for the header and status card. |
-| FetchGameInfo | boolean | true | Fetches place title and icon metadata asynchronously on startup. |
-| ChristmasTheme | boolean | true | Uses the seasonal palette by default; set to false for the standard dark palette. |
-| MenuKey | Enum.KeyCode | Enum.KeyCode.RightShift | Key that toggles window visibility. |
-| ConfigFolder | string | "looprix" | Folder name used for saved JSON profile files. |
-| Settings | table | {} | Shared table bound by default to toggles and saved in profiles. |
-| Size | UDim2 | UDim2.fromOffset(700, 500) | Base window dimensions before UIScale viewport fitting. |
-| GuiName | string | "Looprix" | Name of the main ScreenGui. |
-| DisplayOrder | number | 999 | DisplayOrder for the main GUI (toasts use DisplayOrder + 2). |
-| Watermark | boolean | true | Shows or hides the watermark on startup. |
-| WatermarkText | string | Title:lower() | Brand segment displayed at the start of the watermark. |
-| WatermarkX / WatermarkY | number | 1 / 1 | Initial watermark position in percentage scale (0–95). |
-| WatermarkExtra | function | "" | Callback returning extra text appended to the watermark. |
-| KeybindIndicator | boolean | false | Shows or hides the floating keybind/feature indicator. |
-| ActiveIndicator | function | false | Callback controlling the minimized pill status dot color. |
-| StatusText | function | nil | Custom formatter (self) -> string for the idle status bar text. |
-| Notifications | boolean | true | Enables or disables toast notifications. |
-| Theme | table | Built-in palette | Partial or full table overriding color roles. |
-| ThemePresets | table | Built-in presets | List of { name, r, g, b } entries for the Settings theme dropdown. |
-| OnDestroy | function | nil | Callback executed at the end of UI:Destroy(). |
-UI Components & Methods
-Tabs, Sections & Settings
- * UI:AddTab(name, layoutOrder) — Adds a tab button and returns { button, stroke, label, underline, page, left, right }.
- * UI:SelectTab(name) — Switches the active tab and resets contentArea.CanvasPosition.
- * UI:AddSection(column, title) — Creates a bordered section container inside tab.left or tab.right.
- * UI:AddSettingsTab(opts) — Builds Keybinds, Watermark, Theme (including Christmas Theme, presets, and RGB sliders), JSON Config controls, and optional Credits (Credits = false hides the credits section).
-Controls
- * UI:AddToggle(content, title, key, onChange, store) — Binds to store[key] (defaulting to Settings). Returning false or throwing inside onChange rolls back the state. Returns { set(value, fire), get() }.
- * UI:AddButton(content, text, callback) — Creates a full-width button with press animation; callbacks run in task.spawn inside pcall.
- * UI:AddPair(content, textA, textB, callbackA, callbackB) — Places two buttons side by side; returns holder, left, right.
- * UI:AddSlider(content, id, title, defaultValue, minValue, maxValue, step, decimals, onCommit) — Adds a draggable slider with + and - steppers. Returns { set(value, fire), get() }.
- * UI:AddDropdown(content, options, defaultOption, callback, id) — Expandable dropdown; pass id to include it in JSON profiles. Returns { get(), set(option, fire), refresh(newOptions) }.
- * UI:AddInput(content, placeholder, default) — Returns the underlying TextBox.
- * UI:AddLabel(content, text, color, textSize) — Single-line truncated label.
- * UI:AddWrappedLabel(content, text, color, textSize) — Auto-sizing multi-line label.
- * UI:AddKeybind(content, title) — Interactive button for rebinding MenuKey (Esc cancels).
- * UI:AddDiscordCard(section, opts) — Community invite card with clipboard copy feedback and an optional Copy Invite button (IncludeButton = false omits it).
-Feedback, Indicators & Lifecycle
- * UI:Notify(title, text, color) — Shows a toast notification and updates the status bar.
- * UI:Toast(title, text, color, duration) — Spawns a temporary top-right toast card (caps active cards at 6).
- * UI:SetStatus(text, color) — Overrides the bottom-left status bar for 3.5 seconds before restoring DefaultStatus().
- * UI:RegisterIndicator(key, label) / UI:UpdateIndicator() — Registers a Settings[key] boolean to appear in the keybind indicator when active.
- * UI:SetAccentRGB(r, g, b) — Updates Theme.Accent, Theme.AccentDark, bound properties, and refreshers.
- * UI:SetChristmasTheme(enabled) — Switches between the seasonal and standard palettes and syncs sliders/presets.
- * UI:SetMinimized(value) — Switches between the full window and the compact pill.
- * UI:SetMenuKey(keyCode) — Updates MenuKey, keybind button label, indicator, and status text.
- * UI:Destroy() — Disconnects all tracked signals, clears handles and toasts, destroys GUIs, and invokes OnDestroy.
-Access Gate (CreateKeySystem)
+Window:AddSettingsTab()
+```
+
+## Окно и вкладки
+
+`AddTab(name, layoutOrder)` возвращает вкладку с двумя колонками: `tab.left` и `tab.right`.
+`AddSection(column, title)` возвращает контейнер, в который добавляются элементы.
+В левую колонку первой вкладки автоматически добавляется карточка Discord.
+
+## Элементы
+
+| Метод | Что возвращает |
+| --- | --- |
+| `AddLabel(section, text, color, size)` | TextLabel |
+| `AddWrappedLabel(section, text, color, size)` | TextLabel с переносом строк |
+| `AddButton(section, text, callback)` | TextButton |
+| `AddPair(section, textA, textB, callbackA, callbackB)` | контейнер и две кнопки |
+| `AddToggle(section, title, key, onChange, store)` | `set(value, fire)`, `get()` |
+| `AddSlider(section, id, title, default, min, max, step, decimals, onCommit)` | `set`, `get`, `setRange(min, max)` |
+| `AddDropdown(section, options, default, callback, id)` | `set`, `get`, `refresh(options)` |
+| `AddMultiDropdown(section, title, options, defaults, callback, id)` | `set`, `get`, `refresh(options)` |
+| `AddInput(section, placeholder, default)` | TextBox |
+| `AddProgressBar(section, title, value)` | `set(0..1)`, `get()` |
+| `AddSeparator(section)` | Frame |
+| `AddKeybind(section, title)` | кнопка смены клавиши меню |
+
+Заметки:
+
+- Значение переключателя лежит в `Window.Settings[key]`. Если `onChange` вернёт `false`, переключатель не изменится.
+- Дропдаун попадает в конфиг только если указан `id`.
+- Поиск в дропдауне появляется, когда вариантов больше 8.
+
+```lua
+local Targets = Window:AddMultiDropdown(Misc, "Targets", { "A", "B", "C" }, { "A" }, function(list)
+    print(table.concat(list, ", "))
+end, "Targets")
+
+local Progress = Window:AddProgressBar(Misc, "Loading", 0)
+Progress.set(0.5)
+```
+
+## Темы
+
+```lua
+Window:SetTheme("Nightmare")
+Window:SetAccentRGB(120, 200, 255)
+```
+
+Тему также можно переключить кнопкой с её названием в шапке окна или в Settings.
+
+| Тема | Декор | Частицы |
+| --- | --- | --- |
+| Christmas | шапка Санты | снег |
+| Standard | нет | нет |
+| Halloween | шляпа ведьмы, тыква | летучие мыши |
+| Nightmare | обожжённая шляпа, тыква, ветки | угли |
+| Ocean | нет | пузыри |
+| Sakura | анимированные ветки с цветами | лепестки |
+| Toxic | капающая слизь, бочка с пузырями | пузыри |
+
+## Asset ID
+
+| Что | ID | Опция для замены |
+| --- | --- | --- |
+| Witch Hat (Roblox) | 1165248 | `WitchHatId` |
+| Scorched Witch Hat (Roblox) | 103071013278332 | `ScorchedHatId` |
+| Eerie Pumpkin Head (Roblox) | 1158416 | `PumpkinId` |
+| Шапка Санты | 1098277 | `SantaHatId` |
+| Снежинка | 304777685 | `SnowflakeId` |
+
+Ветки рисуются кодом и не требуют ассетов.
+
+## Звуки
+
+```lua
+local Window = LooprixUI.new({
+    Sounds = true,
+    SoundVolume = 0.5,
+    SoundIds = { loaded = { Sakura = 1234567890, Halloween = { 291895335 } } },
+})
+
+Window:PlaySound("notify")
+Window:PlayLoaded()
+```
+
+После загрузки играет звук темы. Если аудио не загрузилось или для темы его нет (`Standard`, `Sakura`), играет своя короткая мелодия. Длинные звуки обрываются через 5 секунд. `1234567890` в примере замени на ID своего аудио.
+
+| Тема | ID по умолчанию |
+| --- | --- |
+| Christmas | 8010610426, 8178141232, 8178258143 |
+| Halloween | 291895335 |
+| Nightmare | 1835337424 |
+| Ocean | 9125409840 |
+| Toxic | 9113601503, 3569647923 |
+
+## Опции `new`
+
+| Группа | Опции |
+| --- | --- |
+| Тексты | `Title`, `Subtitle`, `GameName`, `WatermarkText`, `WatermarkExtra`, `StatusText` |
+| Игра | `GamePlaceId`, `GameUniverseId`, `FetchGameInfo`, `Icon` |
+| Внешний вид | `ThemeName`, `ChristmasTheme`, `Theme`, `ThemePresets`, `Particles`, `Decorations` |
+| Окно | `Size`, `UIScale`, `AutoFitScale`, `GuiName`, `DisplayOrder` |
+| Поведение | `MenuKey`, `ConfigFolder`, `Settings`, `Notifications`, `ActiveIndicator`, `OnDestroy` |
+| Оверлеи | `Watermark`, `WatermarkX`, `WatermarkY`, `KeybindIndicator` |
+| Звуки | `Sounds`, `SoundVolume`, `SoundIds` |
+
+## Уведомления и управление
+
+```lua
+Window:Notify("Title", "Text")
+Window:Toast("Title", "Text", Color3.fromRGB(80, 200, 120), 6)
+Window:SetStatus("ready")
+Window:RegisterIndicator("AutoFarm", "Auto Farm")
+Window:SetMinimized(true)
+Window:SetWindowSize(720, 500)
+Window:SelectTab("Main")
+Window:Destroy()
+```
+
+## Ключ-система
+
+```lua
 LooprixUI:CreateKeySystem({
     Title = "looprix",
-    Subtitle = "K E Y   S Y S T E M",
-    Keys = { "example-access-code" },
-    DiscordLink = "[https://discord.gg/yourinvite](https://discord.gg/yourinvite)",
-    DiscordIcons = { 8248378219, 9750871486 },
-    SaveFile = "looprix_key.txt",
-}, function(acceptedKey)
-    -- Initialize LooprixUI.new(...) and your application here
+    Keys = { "my-key" },
+    ThemeName = "Nightmare",
+}, function(key)
+    print("key accepted")
 end)
+```
 
- * Checks for a saved code via isfile/readfile when available and invokes onSuccess if it matches Keys.
- * Stores a LooprixKeyClose cleanup hook in getgenv() (or _G) so re-runs close any previous modal.
-JSON Profile System
- * UI:ConfigSave(requireTyped) — Encodes Settings, UiState, sliders, non-internal dropdowns, and RGB theme to <ConfigFolder>/<name>.json.
- * UI:ConfigLoad() — Reads and applies a saved JSON profile.
- * UI:ConfigDelete() — Deletes the selected profile file (requires delfile).
-Profile persistence requires local file APIs (writefile, readfile, isfile, listfiles); otherwise the status bar reports that file APIs are unavailable.
-Structuring Application Logic
- * Keep gameplay systems, UI state callbacks, and data bindings decoupled from LooprixUI.lua.
- * Guard background loops with UI.Alive and your own alive flag, and use a busy guard so overlapping runs do not stack.
- * Prefer toggle.set(value) over mutating Settings alone so the checkbox, callback, and keybind indicator stay in sync.
- * Wrap external calls in pcall, and tear down threads and connections inside OnDestroy.
-Environment & Asset Notes
- * Pass GamePlaceId as a numeric value (such as game.PlaceId).
- * Avoid mutating LooprixUI metatables or Enum.KeyCode values inside wrapper scripts.
- * If gethui() or CoreGui is unavailable in the current context, mountGui falls back to PlayerGui.
-Troubleshooting
- * Window does not toggle: Confirm you are pressing the configured MenuKey (default RightShift) and check whether another handler consumes the input with processed = true.
- * Profiles do not save or list: Confirm your runtime exposes makefolder, isfolder, listfiles, writefile, readfile, and delfile.
- * Place icon stays generic: Ensure FetchGameInfo is not false and GamePlaceId is valid for the target experience.
+Ключи проверяются на стороне клиента, поэтому это не надёжная защита.
+
+## Конфиги
+
+Для них экзекутор должен поддерживать `writefile`, `readfile`, `isfile` и `listfiles`; для удаления нужен `delfile`.
